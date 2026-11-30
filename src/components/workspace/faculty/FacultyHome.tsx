@@ -22,6 +22,8 @@ import {
   Weekday,
 } from '../../../types/acs';
 import { addMinutesToTime } from '../../../utils/format';
+import { GettingStartedChecklist } from '../../onboarding/GettingStartedChecklist';
+import { TipDot } from '../../onboarding/TipDot';
 import { Button, Drawer, Tabs, TabOption } from '../../primitives';
 import { CategoryBadge } from '../../ui/Badge';
 import { LoadSparkline } from './LoadSparkline';
@@ -234,7 +236,7 @@ export const FacultyHome: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div data-tour="faculty-availability" className="flex flex-wrap items-center gap-3">
           <Tabs
             items={AVAILABILITY_TABS}
             value={normalizedStatus}
@@ -285,6 +287,9 @@ export const FacultyHome: React.FC = () => {
         </div>
       )}
 
+      {/* Getting Started Checklist (collapsible, auto-ticks actions) */}
+      <GettingStartedChecklist />
+
       {/* Empathy "Load" Sparkline */}
       <LoadSparkline
         messagesHandled={messagesHandled}
@@ -293,11 +298,18 @@ export const FacultyHome: React.FC = () => {
       />
 
       {/* 3-Column Triage Board */}
-      <div className="space-y-3">
+      <div data-tour="faculty-triage-board" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ws-text-muted)]">
-            Triage board
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ws-text-muted)]">
+              Triage board
+            </h2>
+            <TipDot
+              tipId="tip-triage-board"
+              title="Keyboard triage ready"
+              description="Press j / k to move across cards, e to reply, or f to convert a doubt to FAQ."
+            />
+          </div>
           <span className="hidden font-mono text-[11px] text-[var(--ws-text-muted)] sm:inline">
             j/k navigate · e answer · f convert to FAQ
           </span>
@@ -401,17 +413,26 @@ export const FacultyHome: React.FC = () => {
 
                           {/* Big Touch-Target One-Click Actions */}
                           <div className="mt-4 flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              leftIcon={<Pin className="h-3.5 w-3.5" />}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOneClickConvertFaq(doubt);
-                              }}
-                              className="min-h-[36px] flex-1"
+                            <span
+                              data-tour={
+                                doubt.id === orderedBoardDoubts.flat[0]?.id
+                                  ? 'faculty-convert-faq'
+                                  : undefined
+                              }
+                              className="flex flex-1"
                             >
-                              Convert to FAQ
-                            </Button>
+                              <Button
+                                size="sm"
+                                leftIcon={<Pin className="h-3.5 w-3.5" />}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOneClickConvertFaq(doubt);
+                                }}
+                                className="min-h-[36px] w-full"
+                              >
+                                Convert to FAQ
+                              </Button>
+                            </span>
 
                             {col.id === 'cabin' ? (
                               <Button
@@ -507,6 +528,7 @@ export const FacultyHome: React.FC = () => {
 
         {/* Weekly Slot & Per-Slot Cap Manager */}
         <form
+          data-tour="faculty-cabin-manager"
           onSubmit={handleAddWeeklySlot}
           style={{ borderRadius: tokens.radii.lg }}
           className="flex flex-col justify-between gap-5 border border-[var(--ws-border)] bg-[var(--ws-surface)] p-6 lg:col-span-5"

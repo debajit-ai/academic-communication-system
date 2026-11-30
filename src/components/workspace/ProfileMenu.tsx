@@ -5,6 +5,7 @@ import {
   ChevronDown,
   GraduationCap,
   LogOut,
+  Play,
   RotateCcw,
   Settings,
   ShieldCheck,
@@ -13,6 +14,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useACS } from '../../context/ACSContext';
 import { useAuth } from '../../context/AuthContext';
+import { useOnboarding } from '../../context/OnboardingContext';
 import { tokens } from '../../design-system/tokens';
 import { RoleView } from '../../types/acs';
 import { Avatar } from '../primitives';
@@ -26,6 +28,7 @@ const ROLES: { id: RoleView; label: string; icon: React.ReactNode }[] = [
 export const ProfileMenu: React.FC = () => {
   const { state, setRole, setActiveFacultyId, resetDemo } = useACS();
   const { logout } = useAuth();
+  const { replayTour } = useOnboarding();
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
@@ -86,6 +89,7 @@ export const ProfileMenu: React.FC = () => {
     <div ref={wrapRef} className="relative">
       <button
         type="button"
+        data-tour="profile-menu-trigger"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label="Profile and role menu"
@@ -187,6 +191,19 @@ export const ProfileMenu: React.FC = () => {
               >
                 <Settings className="h-3.5 w-3.5" />
                 Settings
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  replayTour();
+                }}
+                style={{ borderRadius: tokens.radii.sm }}
+                className="flex w-full items-center gap-2 px-2.5 py-2 text-xs text-[var(--ws-text-secondary)] transition hover:bg-[var(--ws-hover)] hover:text-[var(--ws-text)]"
+              >
+                <Play className="h-3.5 w-3.5 text-[#A78BFA]" />
+                Replay tour
               </button>
 
               <button

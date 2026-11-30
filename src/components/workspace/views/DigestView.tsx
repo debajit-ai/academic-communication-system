@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Layers, Megaphone, Plus, Send, Sparkles } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { CRDigest, DigestTopicType } from '../../../types/acs';
@@ -21,6 +22,7 @@ const QUICK_REPLIES = [
 ];
 
 export const DigestView: React.FC = () => {
+  const navigate = useNavigate();
   const { state, createCRDigest, replyToCRDigest } = useACS();
 
   const [selectedDigestId, setSelectedDigestId] = useState<string | null>(null);
@@ -153,7 +155,18 @@ export const DigestView: React.FC = () => {
           <EmptyState
             icon={<Layers className="h-5 w-5" />}
             title="No relays yet"
-            description="Bundle batch logistics into one structured packet for faculty."
+            description="Digests & relays collect batch-wide announcements and logistics into one faculty packet."
+            action={
+              state.role !== 'faculty' ? (
+                <Button size="sm" onClick={() => setComposerOpen(true)}>
+                  New relay
+                </Button>
+              ) : (
+                <Button size="sm" variant="secondary" onClick={() => navigate('/app')}>
+                  Back to Home
+                </Button>
+              )
+            }
           />
         ) : (
           <div

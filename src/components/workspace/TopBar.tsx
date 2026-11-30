@@ -1,6 +1,7 @@
 import React from 'react';
-import { Layers, Moon, Search, Sun } from 'lucide-react';
+import { HelpCircle, Layers, Moon, Search, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useOnboarding } from '../../context/OnboardingContext';
 import { useTheme } from '../../context/ThemeContext';
 import { tokens } from '../../design-system/tokens';
 import { NotificationsPopover } from './NotificationsPopover';
@@ -16,6 +17,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenCommandPalette,
 }) => {
   const { theme, toggleTheme } = useTheme();
+  const { openHelp } = useOnboarding();
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--ws-border)] bg-[var(--ws-bg)]/85 px-4 backdrop-blur-xl sm:px-6">
@@ -36,6 +38,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Global Search -> Command Palette */}
       <button
         type="button"
+        data-tour="command-palette-trigger"
         onClick={onOpenCommandPalette}
         aria-label="Search or open command palette"
         style={{ borderRadius: tokens.radii.sm }}
@@ -52,6 +55,18 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right Utilities */}
       <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={openHelp}
+          aria-label="Open help centre"
+          title="Help & tour"
+          data-tour="help-trigger"
+          style={{ borderRadius: tokens.radii.sm }}
+          className="acs-focus-ring flex h-8 w-8 items-center justify-center border border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-secondary)] transition hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text)]"
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+        </button>
+
         <button
           type="button"
           onClick={toggleTheme}

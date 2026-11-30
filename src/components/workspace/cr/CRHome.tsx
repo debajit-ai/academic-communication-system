@@ -7,10 +7,14 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { AnnouncementTemplate, DoubtItem } from '../../../types/acs';
 import { formatRelativeTime } from '../../../utils/format';
+import { emitOnboardingAction } from '../../../utils/onboarding';
+import { GettingStartedChecklist } from '../../onboarding/GettingStartedChecklist';
+import { TipDot } from '../../onboarding/TipDot';
 import { Badge, Button, Drawer, EmptyState } from '../../primitives';
 import { CategoryBadge, CourseBadge, DoubtStatusBadge } from '../../ui/Badge';
 
@@ -37,6 +41,7 @@ const ANNOUNCEMENT_TEMPLATES: {
 ];
 
 export const CRHome: React.FC = () => {
+  const navigate = useNavigate();
   const {
     state,
     toggleEscalateDoubt,
@@ -182,21 +187,33 @@ export const CRHome: React.FC = () => {
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          leftIcon={<Megaphone className="h-4 w-4 text-[#A78BFA]" />}
-          onClick={() => setAnnounceOpen(true)}
-        >
-          New announcement
-        </Button>
+        <span data-tour="cr-announce-btn" className="inline-flex">
+          <Button
+            variant="secondary"
+            leftIcon={<Megaphone className="h-4 w-4 text-[#A78BFA]" />}
+            onClick={() => setAnnounceOpen(true)}
+          >
+            New announcement
+          </Button>
+        </span>
       </div>
 
+      {/* Getting Started Checklist (collapsible, auto-ticks actions) */}
+      <GettingStartedChecklist />
+
       {/* SECTION 1: Weekly Digest Builder (Preview Card + One-Click Publish) */}
-      <section className="space-y-3">
+      <section data-tour="cr-digest-builder" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ws-text-muted)]">
-            1 · Weekly digest
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ws-text-muted)]">
+              1 · Weekly digest
+            </h2>
+            <TipDot
+              tipId="tip-digest-builder"
+              title="Auto-curated batch digest"
+              description="Preview this week’s top doubts and answers, refine the note with Edit, and publish in one click."
+            />
+          </div>
           <div className="flex items-center gap-1.5">
             {state.courses.map((c) => (
               <button
@@ -244,18 +261,23 @@ export const CRHome: React.FC = () => {
                 variant="secondary"
                 size="sm"
                 leftIcon={<Edit3 className="h-3.5 w-3.5" />}
-                onClick={() => setEditDrawerOpen(true)}
+                onClick={() => {
+                  emitOnboardingAction('cr_preview_digest');
+                  setEditDrawerOpen(true);
+                }}
               >
                 Edit
               </Button>
-              <Button
-                size="sm"
-                disabled={includedDoubts.length === 0}
-                leftIcon={<Send className="h-3.5 w-3.5" />}
-                onClick={handlePublishWeekly}
-              >
-                Publish
-              </Button>
+              <span data-tour="cr-publish-btn" className="inline-flex">
+                <Button
+                  size="sm"
+                  disabled={includedDoubts.length === 0}
+                  leftIcon={<Send className="h-3.5 w-3.5" />}
+                  onClick={handlePublishWeekly}
+                >
+                  Publish
+                </Button>
+              </span>
             </div>
           </div>
 
@@ -282,7 +304,7 @@ export const CRHome: React.FC = () => {
       {/* SECTION 2 & SECTION 3 side-by-side on desktop (3 total sections on screen!) */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* SECTION 2: Class Pulse */}
-        <section className="space-y-3">
+        <section data-tour="cr-class-pulse" className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ws-text-muted)]">
             2 · Class pulse
           </h2>
@@ -291,7 +313,12 @@ export const CRHome: React.FC = () => {
             <EmptyState
               icon={<Sparkles className="h-5 w-5" />}
               title="All doubts resolved"
-              description="No unresolved student doubts right now."
+              description="Class pulse surfaces top-upvoted unresolved doubts so you can spot patterns early."
+              action={
+                <Button size="sm" variant="secondary" onClick={() => navigate('/app/doubts')}>
+                  Browse course FAQs
+                </Button>
+              }
             />
           ) : (
             <div
@@ -328,7 +355,7 @@ export const CRHome: React.FC = () => {
         </section>
 
         {/* SECTION 3: Relay Queue */}
-        <section className="space-y-3">
+        <section data-tour="cr-relay-queue" className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ws-text-muted)]">
               3 · Relay queue
@@ -344,7 +371,12 @@ export const CRHome: React.FC = () => {
             <EmptyState
               icon={<Send className="h-5 w-5" />}
               title="Relay queue clear"
-              description="Click any Class pulse item to escalate it for faculty."
+              description="Relay queue bundles student-escalated doubts into a single packet for faculty."
+              action={
+                <Button size="sm" variant="secondary" onClick={() => navigate('/app/doubts')}>
+                  Review open doubts
+                </Button>
+              }
             />
           ) : (
             <div

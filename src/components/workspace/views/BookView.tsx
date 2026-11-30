@@ -14,6 +14,7 @@ import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { CabinSlot, Weekday } from '../../../types/acs';
 import { downloadCabinICS } from '../../../utils/calendar';
+import { TipDot } from '../../onboarding/TipDot';
 import { Avatar, BottomSheet, Button } from '../../primitives';
 import { CabinStatusBadge, CourseBadge } from '../../ui/Badge';
 
@@ -136,9 +137,16 @@ export const BookView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ws-text)]">
-            Book cabin hours
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ws-text)]">
+              Book cabin hours
+            </h1>
+            <TipDot
+              tipId="tip-cabin-booking"
+              title="15-minute prepared slots"
+              description="Choose an open slot and add a short 140-character agenda so faculty arrive prepared."
+            />
+          </div>
           <p className="mt-1 text-sm text-[var(--ws-text-secondary)]">
             {reschedulingFrom
               ? `Rescheduling ${reschedulingFrom.day} ${reschedulingFrom.startTime} — select a new slot.`
@@ -193,7 +201,7 @@ export const BookView: React.FC = () => {
       </div>
 
       {/* Week Strip */}
-      <div className="grid grid-cols-5 gap-2">
+      <div data-tour="book-week-strip" className="grid grid-cols-5 gap-2">
         {WEEK_DAYS.map((day) => {
           const active = selectedDay === day.id;
           const openCount = state.slots.filter(

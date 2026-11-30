@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useACS } from '../../context/ACSContext';
+import { OnboardingProvider } from '../../context/OnboardingContext';
 import { useTheme } from '../../context/ThemeContext';
 import { tokens } from '../../design-system/tokens';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { emitOnboardingAction } from '../../utils/onboarding';
 import { RoleView } from '../../types/acs';
 import { Skeleton } from '../primitives';
 import { AskDoubtModal } from '../student/AskDoubtModal';
@@ -98,7 +100,11 @@ export const WorkspaceShell: React.FC = () => {
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setPaletteOpen((prev) => !prev);
+        setPaletteOpen((prev) => {
+          const next = !prev;
+          if (next) emitOnboardingAction('student_try_cmdk');
+          return next;
+        });
         return;
       }
 
@@ -114,6 +120,7 @@ export const WorkspaceShell: React.FC = () => {
       if (e.key === '/') {
         e.preventDefault();
         setPaletteOpen(true);
+        emitOnboardingAction('student_try_cmdk');
       } else if (e.key === '?') {
         e.preventDefault();
         setShortcutsOpen((prev) => !prev);
@@ -169,66 +176,75 @@ export const WorkspaceShell: React.FC = () => {
   };
 
   return (
-    <div
-      data-acs-theme={theme}
-      className="flex min-h-screen bg-[var(--ws-bg)] text-[var(--ws-text)] transition-colors duration-200"
+    <OnboardingProvider
+      demoModeOpen={demoModeOpen}
+      onStopDemoMode={() => setDemoModeOpen(false)}
+      onOpenShortcuts={() => setShortcutsOpen(true)}
     >
-      <Sidebar
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-      />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          sectionTitle={sectionTitle}
-          onOpenCommandPalette={() => setPaletteOpen(true)}
+      <div
+        data-acs-theme={theme}
+        className="flex min-h-screen bg-[var(--ws-bg)] text-[var(--ws-text)] transition-colors duration-200"
+      >
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
         />
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-24 sm:px-8 sm:py-10 md:pb-10">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={section}
-              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
-            >
-              {renderSection()}
-            </motion.div>
-          </AnimatePresence>
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar
+            sectionTitle={sectionTitle}
+            onOpenCommandPalette={() => {
+              setPaletteOpen(true);
+              emitOnboardingAction('student_try_cmdk');
+            }}
+          />
+
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-24 sm:px-8 sm:py-10 md:pb-10">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={section}
+                initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
+              >
+                {renderSection()}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </div>
+
+        <MobileBottomNav />
+
+        <CommandPalette
+          isOpen={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onOpenAskDoubt={() => openAskModal()}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onSwitchRole={handleSwitchRole}
+        />
+
+        <ShortcutsModal
+          isOpen={shortcutsOpen}
+          onClose={() => setShortcutsOpen(false)}
+        />
+
+        <DemoTourOverlay
+          isOpen={demoModeOpen}
+          onClose={() => setDemoModeOpen(false)}
+          onOpenAskDoubt={(prefill) => openAskModal(prefill)}
+        />
+
+        <AskDoubtModal
+          isOpen={askDoubtOpen}
+          onClose={() => {
+            setAskDoubtOpen(false);
+            setAskPrefill(undefined);
+          }}
+          prefill={askPrefill}
+        />
       </div>
-
-      <MobileBottomNav />
-
-      <CommandPalette
-        isOpen={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onOpenAskDoubt={() => openAskModal()}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onSwitchRole={handleSwitchRole}
-      />
-
-      <ShortcutsModal
-        isOpen={shortcutsOpen}
-        onClose={() => setShortcutsOpen(false)}
-      />
-
-      <DemoTourOverlay
-        isOpen={demoModeOpen}
-        onClose={() => setDemoModeOpen(false)}
-        onOpenAskDoubt={(prefill) => openAskModal(prefill)}
-      />
-
-      <AskDoubtModal
-        isOpen={askDoubtOpen}
-        onClose={() => {
-          setAskDoubtOpen(false);
-          setAskPrefill(undefined);
-        }}
-        prefill={askPrefill}
-      />
-    </div>
+    </OnboardingProvider>
   );
 };

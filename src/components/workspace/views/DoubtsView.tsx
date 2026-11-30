@@ -216,13 +216,29 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
         <EmptyState
           icon={<Sparkles className="h-5 w-5" />}
           title="No matching doubts"
-          description="Try another filter or ask a new structured doubt."
+          description="Doubts & FAQs holds verified course answers alongside open student threads."
           action={
-            state.role !== 'faculty' ? (
+            searchQuery || courseFilter !== 'all' || tab !== 'all' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setSearchQuery('');
+                  setCourseFilter('all');
+                  setTab('all');
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : state.role !== 'faculty' ? (
               <Button size="sm" onClick={onOpenAskDoubt}>
                 Ask a Doubt
               </Button>
-            ) : undefined
+            ) : (
+              <Button size="sm" variant="secondary" onClick={() => setTab('all')}>
+                View all threads
+              </Button>
+            )
           }
         />
       ) : (

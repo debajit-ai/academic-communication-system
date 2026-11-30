@@ -12,7 +12,10 @@ import { useNavigate } from 'react-router-dom';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { findDeflectionMatches } from '../../../utils/deflection';
-import { Avatar, Button } from '../../primitives';
+import { emitOnboardingAction } from '../../../utils/onboarding';
+import { GettingStartedChecklist } from '../../onboarding/GettingStartedChecklist';
+import { TipDot } from '../../onboarding/TipDot';
+import { Avatar, Button, EmptyState } from '../../primitives';
 import { CourseBadge } from '../../ui/Badge';
 import { CRHome } from '../cr/CRHome';
 import { FacultyHome } from '../faculty/FacultyHome';
@@ -94,12 +97,14 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
           </h1>
         </div>
 
-        <Button
-          leftIcon={<MessageSquarePlus className="h-4 w-4" />}
-          onClick={() => onOpenAskDoubt()}
-        >
-          Ask a Doubt
-        </Button>
+        <span data-tour="student-ask-btn" className="inline-flex">
+          <Button
+            leftIcon={<MessageSquarePlus className="h-4 w-4" />}
+            onClick={() => onOpenAskDoubt()}
+          >
+            Ask a Doubt
+          </Button>
+        </span>
       </div>
 
       {/* Row of 3 Small Stat Chips */}
@@ -144,8 +149,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
         </button>
       </div>
 
+      {/* Getting Started Checklist (collapsible, auto-ticks actions) */}
+      <GettingStartedChecklist />
+
       {/* Faculty Live Now — Compact Avatar Row (Click -> Book) */}
-      <div className="space-y-3">
+      <div data-tour="student-faculty-live" className="space-y-3">
         <p className="text-xs font-medium uppercase tracking-wider text-[var(--ws-text-muted)]">
           Faculty Live Now
         </p>
@@ -179,8 +187,9 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
 
       {/* Magical "Smart Ask" Deflection Box */}
       <div
+        data-tour="student-smart-ask"
         style={{ borderRadius: tokens.radii.lg }}
-        className={`relative overflow-hidden border p-5 transition-all duration-200 ${
+        className={`relative border p-5 transition-all duration-200 ${
           smartMatches.length > 0
             ? 'border-[#8B5CF6]/60 bg-[#8B5CF6]/[0.06] shadow-[0_0_32px_rgba(139,92,246,0.12)]'
             : 'border-[var(--ws-border)] bg-[var(--ws-surface)]'
@@ -197,6 +206,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
             placeholder="Smart Ask: type your doubt to check verified FAQs instantly..."
             aria-label="Smart Ask doubt box"
             className="w-full bg-transparent text-sm text-[var(--ws-text)] placeholder:text-[var(--ws-text-muted)] focus:outline-none"
+          />
+          <TipDot
+            tipId="tip-smart-ask"
+            title="Check verified FAQs first"
+            description="Type any keyword here before asking—matching course answers appear immediately."
+            align="right"
           />
           {smartQuery.trim().length >= 3 && (
             <button
@@ -250,7 +265,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
                       <div className="mt-3 flex items-center justify-between gap-2">
                         <button
                           type="button"
-                          onClick={() => navigate(`/app/doubts?id=${doubt.id}`)}
+                          onClick={() => {
+                            emitOnboardingAction('student_check_faq');
+                            navigate(`/app/doubts?id=${doubt.id}`);
+                          }}
                           className="text-[11px] font-medium text-[var(--ws-text-muted)] hover:text-[var(--ws-text)]"
                         >
                           Open thread
@@ -324,46 +342,66 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
         </div>
 
         {/* Glanceable Compact Rows */}
-        <div
-          style={{ borderRadius: tokens.radii.lg }}
-          className="divide-y divide-[var(--ws-border)] overflow-hidden border border-[var(--ws-border)] bg-[var(--ws-surface)]"
-        >
-          {glanceableItems.map((doubt) => {
-            const course = state.courses.find((c) => c.id === doubt.courseId);
-            const dotColor =
-              doubt.isPinnedFaq
-                ? 'bg-[#8B5CF6]'
-                : doubt.status === 'cabin_invited'
-                ? 'bg-amber-400'
-                : doubt.status === 'resolved'
-                ? 'bg-emerald-400'
-                : 'bg-zinc-400';
-
-            return (
-              <button
-                key={doubt.id}
-                type="button"
-                onClick={() => navigate(`/app/doubts?id=${doubt.id}`)}
-                className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition hover:bg-[var(--ws-hover)]"
+        {glanceableItems.length === 0 ? (
+          <EmptyState
+            icon={<Sparkles className="h-5 w-5" />}
+            title="No matching course doubts"
+            description="Your home feed surfaces recent course FAQs and open doubts at a glance."
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setCourseFilter('all');
+                  setBoardSearch('');
+                }}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
-                  <span className="truncate text-sm font-medium text-[var(--ws-text)]">
-                    {doubt.title}
-                  </span>
-                </div>
+                Reset filters
+              </Button>
+            }
+          />
+        ) : (
+          <div
+            style={{ borderRadius: tokens.radii.lg }}
+            className="divide-y divide-[var(--ws-border)] overflow-hidden border border-[var(--ws-border)] bg-[var(--ws-surface)]"
+          >
+            {glanceableItems.map((doubt) => {
+              const course = state.courses.find((c) => c.id === doubt.courseId);
+              const dotColor =
+                doubt.isPinnedFaq
+                  ? 'bg-[#8B5CF6]'
+                  : doubt.status === 'cabin_invited'
+                  ? 'bg-amber-400'
+                  : doubt.status === 'resolved'
+                  ? 'bg-emerald-400'
+                  : 'bg-zinc-400';
 
-                <div className="flex shrink-0 items-center gap-3">
-                  {course && <CourseBadge code={course.code} />}
-                  <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--ws-text-secondary)]">
-                    <ArrowBigUp className="h-3.5 w-3.5 text-[#8B5CF6]" />
-                    {doubt.upvotes}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+              return (
+                <button
+                  key={doubt.id}
+                  type="button"
+                  onClick={() => navigate(`/app/doubts?id=${doubt.id}`)}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition hover:bg-[var(--ws-hover)]"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
+                    <span className="truncate text-sm font-medium text-[var(--ws-text)]">
+                      {doubt.title}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-3">
+                    {course && <CourseBadge code={course.code} />}
+                    <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--ws-text-secondary)]">
+                      <ArrowBigUp className="h-3.5 w-3.5 text-[#8B5CF6]" />
+                      {doubt.upvotes}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

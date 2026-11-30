@@ -102,7 +102,7 @@ export const CalendarView: React.FC = () => {
           <EmptyState
             icon={<Calendar className="h-5 w-5" />}
             title="No upcoming sessions"
-            description="Reserve a 15-minute slot with a short agenda."
+            description="Calendar tracks your confirmed 15-minute cabin sessions and prepared agendas."
             action={
               <Button size="sm" onClick={() => navigate('/app/book')}>
                 Book slot
@@ -279,7 +279,7 @@ export const CalendarView: React.FC = () => {
         <EmptyState
           icon={<Calendar className="h-5 w-5" />}
           title={`No slots on ${selectedDay}`}
-          description="Add a 15-minute slot to open office hours."
+          description="Use Office hours to schedule weekly 15-minute cabin windows and daily caps."
           action={
             <Button size="sm" onClick={() => setAddModalOpen(true)}>
               Add slot

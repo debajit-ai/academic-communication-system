@@ -17,7 +17,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   return (
     <div
       style={{ borderRadius: tokens.radii.lg }}
-      className="flex flex-col items-center justify-center border border-dashed border-white/[0.1] bg-[rgba(17,17,20,0.45)] px-6 py-12 text-center"
+      className="flex flex-col items-center justify-center border border-dashed border-[var(--ws-border-strong)] bg-[var(--ws-surface)] px-6 py-12 text-center"
     >
       <div
         style={{ borderRadius: tokens.radii.sm }}
@@ -25,8 +25,10 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       >
         {icon}
       </div>
-      <h3 className="mt-4 font-display text-sm font-semibold text-white">{title}</h3>
-      <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-400">{description}</p>
+      <h3 className="mt-4 font-display text-sm font-semibold text-[var(--ws-text)]">{title}</h3>
+      <p className="mt-2 max-w-sm text-xs leading-relaxed text-[var(--ws-text-secondary)]">
+        {description}
+      </p>
       {action && <div className="mt-6">{action}</div>}
     </div>
   );

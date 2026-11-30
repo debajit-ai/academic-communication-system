@@ -124,6 +124,7 @@ export const NotificationsPopover: React.FC = () => {
     <div ref={wrapRef} className="relative">
       <button
         type="button"
+        data-tour="notifications-trigger"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="Notifications"
         aria-expanded={open}

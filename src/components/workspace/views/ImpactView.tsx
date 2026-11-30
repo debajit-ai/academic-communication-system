@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Clock, Inbox, Sparkles, TrendingDown } from 'lucide-react';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
+import { emitOnboardingAction } from '../../../utils/onboarding';
 
 const ADOPTION_TREND = [
   { week: 'W1', before: 142, after: 118 },
@@ -22,6 +23,10 @@ const BREAKDOWN_ROWS = [
 export const ImpactView: React.FC = () => {
   const { state } = useACS();
   const [courseFilter, setCourseFilter] = useState<string>('all');
+
+  useEffect(() => {
+    emitOnboardingAction('faculty_open_impact');
+  }, []);
 
   const stats = useMemo(() => {
     const scopedDoubts = state.doubts.filter((d) =>
@@ -57,7 +62,7 @@ export const ImpactView: React.FC = () => {
   }, [state.doubts, state.deflectedCount, courseFilter]);
 
   return (
-    <div className="space-y-8">
+    <div data-tour="impact-summary" className="space-y-8">
       {/* Header & Course Filter */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>

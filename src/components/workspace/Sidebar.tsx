@@ -134,7 +134,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </Link>
           </div>
 
-          <nav aria-label="Workspace navigation" className="space-y-1">
+          <nav
+            aria-label="Workspace navigation"
+            data-tour="sidebar-nav"
+            className="space-y-1"
+          >
             {navItems.map((item) => {
               const Icon = item.icon;
               return (

@@ -10,6 +10,7 @@ import {
   Weekday,
 } from '../types/acs';
 import { findDeflectionMatches } from '../utils/deflection';
+import { emitOnboardingAction } from '../utils/onboarding';
 import { loadACSState, resetACSState, saveACSState } from '../utils/storage';
 
 export interface ToastMessage {
@@ -141,6 +142,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const recordDeflection = (ticketCode?: string) => {
     setState((prev) => ({ ...prev, deflectedCount: prev.deflectedCount + 1 }));
+    emitOnboardingAction('student_check_faq');
     showToast(
       'Question resolved via Smart FAQ Deflection',
       ticketCode
@@ -220,6 +222,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'violet'
       );
     }
+    emitOnboardingAction('student_ask_doubt');
     return ticketCode;
   };
 
@@ -272,6 +275,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     });
 
+    emitOnboardingAction('faculty_convert_faq');
     showToast(
       'Thank you — pinned to Course FAQ',
       totalAutoResolved > 0
@@ -390,6 +394,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ),
     }));
 
+    emitOnboardingAction('student_book_slot');
     showToast(
       `Cabin slot confirmed with ${fac.name}`,
       `${targetSlot.day} · ${targetSlot.startTime}–${targetSlot.endTime} · Cabin ${fac.cabinNumber}`,
@@ -489,6 +494,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       faculty: prev.faculty.map((f) => (f.id === facultyId ? { ...f, status } : f)),
     }));
+    emitOnboardingAction('faculty_set_availability');
     showToast(`Availability set to "${status}"`, 'Synced across student booking.', 'violet');
   };
 
@@ -573,6 +579,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
       ],
     }));
+    emitOnboardingAction('faculty_add_slot');
     showToast('Added 15-minute office slot', `${day} · ${startTime}–${endTime}`, 'emerald');
     return true;
   };
@@ -679,6 +686,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev.weeklyDigests,
       ],
     }));
+    emitOnboardingAction('cr_publish_digest');
     showToast(
       `Published ${course?.code ?? ''} Weekly Digest`,
       `Shared ${input.includedDoubtIds.length} top doubts & answers with the class.`,
@@ -772,6 +780,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     }));
 
+    emitOnboardingAction('cr_bundle_relay');
     showToast(
       `Relay ${digestCode} sent to ${fac?.name ?? 'Faculty'}`,
       `Bundled ${bundled.length} escalated doubts into one structured packet.`,

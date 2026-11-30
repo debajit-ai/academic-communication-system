@@ -10,6 +10,7 @@ import {
   Layers,
   MessageSquarePlus,
   Moon,
+  Play,
   Search,
   Settings,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useACS } from '../../context/ACSContext';
+import { useOnboarding } from '../../context/OnboardingContext';
 import { useTheme } from '../../context/ThemeContext';
 import { tokens } from '../../design-system/tokens';
 import { RoleView } from '../../types/acs';
@@ -49,6 +51,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 }) => {
   const navigate = useNavigate();
   const { state } = useACS();
+  const { replayTour } = useOnboarding();
   const { theme, toggleTheme } = useTheme();
 
   const [query, setQuery] = useState('');
@@ -148,6 +151,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         onSelect: () => {
           toggleTheme();
           onClose();
+        },
+      },
+      {
+        id: 'act-tour',
+        group: 'Actions',
+        label: 'Take the tour',
+        hint: '60-sec walkthrough',
+        icon: <Play className="h-4 w-4 text-[#A78BFA]" />,
+        onSelect: () => {
+          onClose();
+          replayTour();
         },
       },
       {

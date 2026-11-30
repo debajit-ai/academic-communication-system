@@ -1,0 +1,75 @@
+import React from 'react';
+import { Layers, Moon, Search, Sun } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useTheme } from '../../context/ThemeContext';
+import { tokens } from '../../design-system/tokens';
+import { NotificationsPopover } from './NotificationsPopover';
+import { ProfileMenu } from './ProfileMenu';
+
+interface TopBarProps {
+  sectionTitle: string;
+  onOpenCommandPalette: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  sectionTitle,
+  onOpenCommandPalette,
+}) => {
+  const { theme, toggleTheme } = useTheme();
+
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--ws-border)] bg-[var(--ws-bg)]/85 px-4 backdrop-blur-xl sm:px-6">
+      <div className="flex items-center gap-2.5">
+        <Link
+          to="/"
+          aria-label="ACS Overview"
+          className="acs-focus-ring flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 md:hidden"
+        >
+          <Layers className="h-4 w-4 text-[var(--ws-accent-strong)]" />
+        </Link>
+
+        <span className="font-display text-sm font-semibold tracking-tight text-[var(--ws-text)]">
+          {sectionTitle}
+        </span>
+      </div>
+
+      {/* Global Search -> Command Palette */}
+      <button
+        type="button"
+        onClick={onOpenCommandPalette}
+        aria-label="Search or open command palette"
+        style={{ borderRadius: tokens.radii.sm }}
+        className="acs-focus-ring flex h-8 w-full max-w-xs items-center justify-between gap-3 border border-[var(--ws-border)] bg-[var(--ws-surface)] px-3 text-xs text-[var(--ws-text-muted)] transition hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text-secondary)]"
+      >
+        <span className="flex items-center gap-2">
+          <Search className="h-3.5 w-3.5" />
+          <span className="truncate">Search or jump...</span>
+        </span>
+        <kbd className="hidden rounded border border-[var(--ws-border)] px-1.5 py-0.2 font-mono text-[10px] sm:inline">
+          ⌘K
+        </kbd>
+      </button>
+
+      {/* Right Utilities */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          style={{ borderRadius: tokens.radii.sm }}
+          className="acs-focus-ring flex h-8 w-8 items-center justify-center border border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-secondary)] transition hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text)]"
+        >
+          {theme === 'dark' ? (
+            <Sun className="h-3.5 w-3.5" />
+          ) : (
+            <Moon className="h-3.5 w-3.5" />
+          )}
+        </button>
+
+        <NotificationsPopover />
+        <ProfileMenu />
+      </div>
+    </header>
+  );
+};

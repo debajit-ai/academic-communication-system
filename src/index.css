@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-hero: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif-editorial: "Instrument Serif", Georgia, serif;
+  --font-sans: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #050505;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #27272a;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3f3f46;
+  }
+}
+
+/* Workspace semantic theme surfaces (Dark default, crisp Light mode) */
+[data-acs-theme="dark"] {
+  --ws-bg: #050505;
+  --ws-sidebar: #08080b;
+  --ws-surface: #111114;
+  --ws-elevated: rgba(20, 20, 24, 0.92);
+  --ws-subtle: #0c0c0f;
+  --ws-border: rgba(255, 255, 255, 0.08);
+  --ws-border-strong: rgba(255, 255, 255, 0.16);
+  --ws-text: #ffffff;
+  --ws-text-secondary: #a1a1aa;
+  --ws-text-muted: #71717a;
+  --ws-hover: rgba(255, 255, 255, 0.045);
+  --ws-badge-neutral: rgba(255, 255, 255, 0.05);
+  --ws-accent-text: #c4b5fd;
+  --ws-accent-strong: #a78bfa;
+  --ws-success-text: #34d399;
+  --ws-warning-text: #fbbf24;
+  --ws-ring-offset: #050505;
+}
+
+[data-acs-theme="light"] {
+  --ws-bg: #f6f6f9;
+  --ws-sidebar: #ffffff;
+  --ws-surface: #ffffff;
+  --ws-elevated: rgba(255, 255, 255, 0.96);
+  --ws-subtle: #f1f1f5;
+  --ws-border: rgba(15, 23, 42, 0.1);
+  --ws-border-strong: rgba(15, 23, 42, 0.2);
+  --ws-text: #09090b;
+  --ws-text-secondary: #3f3f46;
+  --ws-text-muted: #52525b;
+  --ws-hover: rgba(15, 23, 42, 0.045);
+  --ws-badge-neutral: rgba(15, 23, 42, 0.06);
+  --ws-accent-text: #6d28d9;
+  --ws-accent-strong: #7c3aed;
+  --ws-success-text: #047857;
+  --ws-warning-text: #b45309;
+  --ws-ring-offset: #ffffff;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-hero {
+  font-family: var(--font-hero);
+}
+
+.font-editorial {
+  font-family: var(--font-serif-editorial);
+}
+
+.acs-card {
+  background-color: #111111;
+  border: 1px solid #222226;
+}
+
+.acs-card-interactive {
+  background-color: #111111;
+  border: 1px solid #222226;
+  transition: border-color 200ms cubic-bezier(0, 0, 0.2, 1),
+    background-color 200ms cubic-bezier(0, 0, 0.2, 1),
+    box-shadow 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.acs-card-interactive:hover {
+  border-color: #32323a;
+  background-color: #141416;
+}
+
+.acs-glass {
+  background-color: rgba(17, 17, 20, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.acs-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ws-ring-offset, #050505), 0 0 0 4px #8b5cf6;
+}

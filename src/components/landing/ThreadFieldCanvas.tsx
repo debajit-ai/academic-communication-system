@@ -36,16 +36,16 @@ class ThreadWebGLErrorBoundary extends Component<
   }
 }
 
-function seeded(i: number, salt: number): number {
+export function seeded(i: number, salt: number): number {
   const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453123;
   return x - Math.floor(x);
 }
 
-const SEGMENTS_PER_THREAD = 96;
+export const SEGMENTS_PER_THREAD = 96;
 const DESKTOP_THREADS = 180;
 const MOBILE_THREADS = 72;
 
-const THREAD_VERTEX_SHADER = /* glsl */ `
+export const THREAD_VERTEX_SHADER = /* glsl */ `
   attribute float aT;
   attribute float aSide;
   attribute vec4 aThread;
@@ -187,12 +187,13 @@ const THREAD_VERTEX_SHADER = /* glsl */ `
   }
 `;
 
-const THREAD_FRAGMENT_SHADER = /* glsl */ `
+export const THREAD_FRAGMENT_SHADER = /* glsl */ `
   uniform float uOrder;
   uniform float uPortal;
   uniform float uHeroMask;
   uniform float uLeftMask;
   uniform float uIsMobile;
+  uniform float uOpacityScale;
   uniform vec2 uResolution;
 
   varying float vT;
@@ -272,12 +273,12 @@ const THREAD_FRAGMENT_SHADER = /* glsl */ `
     float stateAlpha = mix(mix(chaosAlpha, orderedAlpha, uOrder), portalAlpha, uPortal);
 
     float alpha = profile * endFade * edgeFade * flowMask * portalSafe * densityFade * stateAlpha;
-    gl_FragColor = vec4(baseColor * brightness, alpha);
+    gl_FragColor = vec4(baseColor * brightness, alpha * uOpacityScale);
   }
 `;
 
 // Small soft radial glow + thin horizontal lens-flare for Ordered convergence focal node
-const FOCAL_NODE_VS = /* glsl */ `
+export const FOCAL_NODE_VS = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = uv * 2.0 - 1.0;
@@ -285,7 +286,7 @@ const FOCAL_NODE_VS = /* glsl */ `
   }
 `;
 
-const FOCAL_NODE_FS = /* glsl */ `
+export const FOCAL_NODE_FS = /* glsl */ `
   uniform float uIntensity;
   varying vec2 vUv;
   void main() {
@@ -379,6 +380,7 @@ const SilkThreadField: React.FC<ThreadFieldCanvasProps> = ({
         uHeroMask: { value: 1 },
         uLeftMask: { value: 0 },
         uIsMobile: { value: isMobile ? 1 : 0 },
+        uOpacityScale: { value: 1.0 },
         uMouse: { value: new THREE.Vector2(0, 0) },
         uResolution: { value: new THREE.Vector2(1280, 720) },
       },

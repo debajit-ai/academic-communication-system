@@ -2,8 +2,8 @@ import React, { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
-export const DESKTOP_PARTICLES = 8000;
-export const MOBILE_PARTICLES = 2500;
+export const DESKTOP_PARTICLES = 2500;
+export const MOBILE_PARTICLES = 900;
 
 function seeded(i: number, salt: number): number {
   const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453123;
@@ -30,8 +30,7 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
   varying float vMagnet;
   varying float vRipple;
   varying float vIntro;
-  varying float vIdxNorm;
-  varying float vBokeh;
+  varying float vDepthFade;
   varying vec2 vScreenUv;
 
   void main() {
@@ -40,101 +39,77 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
     float lane = aMeta.z;
     float colorSeed = aMeta.w;
 
-    float radiusNorm = aExtra.x;
+    float spreadA = aExtra.x;
     float orbitAngle = aExtra.y * 6.2831853;
     float sizeSeed = aExtra.z;
-    float flowMode = aExtra.w;
+    float spreadB = aExtra.w;
 
     vColorSeed = colorSeed;
     vPhase = aMeta.y;
-    vIdxNorm = idxNorm;
     vIntro = uIntro;
 
-    // 1) HERO NEURAL + ORBITAL FIELD (right stage centered around centerpiece)
-    vec3 centerStage = uIsMobile > 0.5 ? vec3(0.0, -1.15, 0.1) : vec3(2.45, 0.04, 0.2);
-
-    // Orbital cloud around centerpiece (~55% of particles)
-    float orbitSpd = (0.14 + radiusNorm * 0.16) * (mod(floor(idxNorm * 100.0), 2.0) < 0.5 ? 1.0 : -1.0);
-    float ang = orbitAngle + uTime * orbitSpd;
-    float rad = mix(1.05, 3.35, pow(radiusNorm, 0.72));
-    float elev = sin(ang * 2.0 + phase) * 0.52 + lane * 0.85;
-    vec3 orbitalHero = centerStage + vec3(
-      cos(ang) * rad * (uIsMobile > 0.5 ? 0.75 : 1.05),
-      elev * (uIsMobile > 0.5 ? 0.75 : 0.95),
-      sin(ang) * rad * 0.82 - 0.35
-    );
-
-    // Flowing communication stream threads (~45% of particles)
-    float tFlow = fract(aMeta.y + uTime * (0.045 + radiusNorm * 0.04));
-    float streamX = mix(uIsMobile > 0.5 ? -3.2 : -0.35, uIsMobile > 0.5 ? 3.2 : 5.25, tFlow);
-    float streamY = sin(tFlow * 4.6 + phase + uTime * 0.25) * 1.1
-                  + cos(tFlow * 7.2 - phase * 1.2) * 0.35
-                  + lane * 1.55
-                  + (uIsMobile > 0.5 ? -1.15 : 0.0);
-    float streamZ = cos(tFlow * 3.8 + phase * 1.5 + uTime * 0.2) * 0.95;
-    vec3 streamHero = vec3(streamX, streamY, streamZ);
-
-    vec3 heroPos = mix(streamHero, orbitalHero, step(0.45, flowMode));
+    // 1) HERO STARFIELD HALO: Sparse, even distribution gently following the ribbon flow
+    // Centered across the right hero stage with zero dense clumps
+    float tFlow = fract(aMeta.y + uTime * (0.018 + spreadA * 0.014));
+    float heroX = mix(uIsMobile > 0.5 ? -3.4 : -0.1, uIsMobile > 0.5 ? 3.4 : 5.45, tFlow);
+    // Wide, calm Gaussian-like vertical dispersion around the flowing bands
+    float verticalBand = lane * (1.85 + spreadB * 0.85);
+    float heroY = sin(tFlow * 3.8 + phase + uTime * 0.14) * 0.82
+                + verticalBand
+                + (uIsMobile > 0.5 ? -1.1 : 0.0);
+    float heroZ = (spreadA - 0.5) * 3.2 - 0.65 + cos(tFlow * 3.2 + phase) * 0.45;
+    vec3 heroPos = vec3(heroX, heroY, heroZ);
 
     // 2) ORDERED CONVERGING BAND (Section 3: The Shift)
-    float tOrd = fract(aMeta.y + uTime * (0.06 + radiusNorm * 0.03));
+    float tOrd = fract(aMeta.y + uTime * (0.03 + spreadA * 0.018));
     float orderX = mix(uIsMobile > 0.5 ? -2.9 : -0.3, uIsMobile > 0.5 ? 2.9 : 4.45, tOrd);
     float converge = smoothstep(0.18, 0.97, tOrd);
-    float env = 1.0 - converge * 0.94;
-    float orderY = lane * 1.26 * env + sin(tOrd * 3.6 + uTime * 0.28 + idxNorm) * 0.05 * env;
-    float orderZ = (idxNorm - 0.5) * 0.62 * env;
+    float env = 1.0 - converge * 0.92;
+    float orderY = lane * 1.3 * env + sin(tOrd * 3.4 + uTime * 0.22 + idxNorm) * 0.04 * env;
+    float orderZ = (spreadA - 0.5) * 0.8 * env - 0.2;
     vec3 orderPos = vec3(orderX, orderY, orderZ);
 
     vec3 flowPos = mix(heroPos, orderPos, uOrder);
 
     // 3) PORTAL CONSTELLATION (Section 6: Symmetrical 6 orbital rings)
-    float ringId = floor(radiusNorm * 6.0);
+    float ringId = floor(spreadA * 6.0);
     float ringFrac = min(1.0, ringId / 5.0);
     float spinDir = mod(ringId, 2.0) < 0.5 ? 1.0 : -1.0;
-    float theta = orbitAngle + uTime * (0.05 + ringFrac * 0.03) * spinDir;
+    float theta = orbitAngle + uTime * (0.035 + ringFrac * 0.02) * spinDir;
     float rx = uIsMobile > 0.5 ? mix(1.18, 1.48, ringFrac) : mix(2.75, 4.65, ringFrac);
     float ry = uIsMobile > 0.5 ? mix(1.88, 2.86, ringFrac) : mix(1.72, 2.86, ringFrac);
     vec3 portalPos = vec3(
-      cos(theta) * rx + (radiusNorm - 0.5) * 0.22,
-      sin(theta) * ry + (lane * 0.14),
-      sin(theta * 2.0 + phase) * 0.18 - ringFrac * 0.25
+      cos(theta) * rx + (spreadB - 0.5) * 0.25,
+      sin(theta) * ry + lane * 0.16,
+      sin(theta * 2.0 + phase) * 0.16 - ringFrac * 0.25
     );
 
     vec3 targetPos = mix(flowPos, portalPos, uPortal);
 
-    // 4) 1.5s INTRO ASSEMBLY (swirl inward from outer orbital scatter)
-    float pIntro = smoothstep(idxNorm * 0.22, 0.62 + idxNorm * 0.38, uIntro);
+    // 4) 1.5s INTRO ASSEMBLY (calm drift inward from wider outer field)
+    float pIntro = smoothstep(idxNorm * 0.2, 0.65 + idxNorm * 0.35, uIntro);
     float easeIntro = 1.0 - pow(1.0 - pIntro, 3.0);
-    float swirlAngle = (1.0 - easeIntro) * 1.4 * (flowMode > 0.5 ? 1.0 : -1.0);
-    float cs = cos(swirlAngle);
-    float sn = sin(swirlAngle);
-    vec3 scattered = aScatter;
-    vec2 swirledXY = vec2(
-      scattered.x * cs - scattered.y * sn,
-      scattered.x * sn + scattered.y * cs
-    );
-    scattered.xy = swirledXY;
-    vec3 assembledPos = mix(scattered, targetPos, easeIntro);
+    vec3 assembledPos = mix(aScatter, targetPos, easeIntro);
 
-    // 5) MAGNETIC CURSOR ATTRACTION (particles gently pull & glow toward cursor)
+    // 5) SUBTLE MAGNETIC CURSOR ATTRACTION (gentle pull, no clumping)
     vec2 mousePlane = vec2(uMouse.x * 4.3, uMouse.y * 2.5);
     vec2 toCursor = mousePlane - assembledPos.xy;
     float distSq = dot(toCursor, toCursor);
-    float magnetPull = exp(-distSq * 0.26) * (1.0 - uOrder * 0.55) * (1.0 - uPortal * 0.65) * easeIntro;
-    assembledPos.xy += toCursor * magnetPull * 0.34;
-    assembledPos.z += magnetPull * 0.48;
+    float magnetPull = exp(-distSq * 0.28) * (1.0 - uOrder * 0.6) * (1.0 - uPortal * 0.7) * easeIntro;
+    assembledPos.xy += toCursor * magnetPull * 0.16;
+    assembledPos.z += magnetPull * 0.22;
     vMagnet = magnetPull;
 
     // 6) SOFT CLICK RIPPLE WAVE
     float rippleWave = 0.0;
     if (uRippleAge < 2.2) {
-      float rWave = uRippleAge * 4.4;
+      float rWave = uRippleAge * 4.2;
       vec2 rVec = assembledPos.xy - uRippleOrigin;
       float rDist = length(rVec);
-      rippleWave = exp(-pow(rDist - rWave, 2.0) * 2.6) * exp(-uRippleAge * 1.35);
+      rippleWave = exp(-pow(rDist - rWave, 2.0) * 2.5) * exp(-uRippleAge * 1.45);
       vec2 rDir = rVec / max(0.001, rDist);
-      assembledPos.xy += rDir * rippleWave * 0.18;
-      assembledPos.z += rippleWave * 0.52;
+      assembledPos.xy += rDir * rippleWave * 0.12;
+      assembledPos.z += rippleWave * 0.32;
     }
     vRipple = rippleWave;
 
@@ -143,14 +118,11 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
     gl_Position = clipPos;
     vScreenUv = (clipPos.xy / max(0.001, clipPos.w)) * 0.5 + 0.5;
 
-    // Scroll-linked analytic depth-of-field circle-of-confusion around focal depth
-    float focusDepth = mix(8.3, 9.8, uOrder);
-    float coc = smoothstep(1.2, 5.0, abs(-mvPos.z - focusDepth));
-    vBokeh = coc;
+    vDepthFade = smoothstep(13.5, 6.2, -mvPos.z);
 
-    float baseSize = mix(10.0, 26.0, sizeSeed);
-    float boostSize = magnetPull * 14.0 + rippleWave * 18.0 + coc * 16.0;
-    gl_PointSize = clamp((baseSize + boostSize) * uPixelRatio / max(1.6, -mvPos.z), 1.4, 28.0);
+    float baseSize = mix(5.5, 13.0, sizeSeed);
+    float boostSize = magnetPull * 5.0 + rippleWave * 6.5;
+    gl_PointSize = clamp((baseSize + boostSize) * uPixelRatio / max(1.8, -mvPos.z), 1.4, 11.5);
   }
 `;
 
@@ -168,8 +140,7 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
   varying float vMagnet;
   varying float vRipple;
   varying float vIntro;
-  varying float vIdxNorm;
-  varying float vBokeh;
+  varying float vDepthFade;
   varying vec2 vScreenUv;
 
   void main() {
@@ -177,23 +148,22 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     float dist = length(pt) * 2.0;
     if (dist > 1.0) discard;
 
-    float sharpness = mix(7.5, 2.2, vBokeh);
-    float core = exp(-dist * dist * sharpness);
-    float halo = exp(-dist * dist * 2.1) * mix(0.45, 0.72, vBokeh);
-    float shape = (core + halo) * mix(1.0, 0.48, vBokeh);
+    float core = exp(-dist * dist * 6.5);
+    float halo = exp(-dist * dist * 2.2) * 0.32;
+    float shape = core + halo;
 
     // Viewport edge falloff
-    float edgeX = smoothstep(0.0, 0.09, vScreenUv.x) * smoothstep(1.0, 0.91, vScreenUv.x);
-    float edgeY = smoothstep(0.0, 0.09, vScreenUv.y) * smoothstep(1.0, 0.91, vScreenUv.y);
+    float edgeX = smoothstep(0.0, 0.10, vScreenUv.x) * smoothstep(1.0, 0.90, vScreenUv.x);
+    float edgeY = smoothstep(0.0, 0.10, vScreenUv.y) * smoothstep(1.0, 0.90, vScreenUv.y);
     float edgeFade = edgeX * edgeY;
 
-    // Readability masks keeping left headline & Portal center protected
+    // Readability masks keeping left headline & Portal center completely clean
     float heroSafe = uIsMobile > 0.5
-      ? smoothstep(0.56, 0.34, vScreenUv.y)
-      : smoothstep(0.42, 0.55, vScreenUv.x);
+      ? smoothstep(0.58, 0.36, vScreenUv.y)
+      : smoothstep(0.45, 0.60, vScreenUv.x);
     float orderedSafe = uIsMobile > 0.5
       ? smoothstep(0.56, 0.34, vScreenUv.y)
-      : smoothstep(0.41, 0.55, vScreenUv.x);
+      : smoothstep(0.42, 0.56, vScreenUv.x);
     float flowMask = mix(1.0, heroSafe, uHeroMask) * mix(1.0, orderedSafe, uLeftMask * (1.0 - uPortal));
 
     vec2 pxOffset = abs((vScreenUv - vec2(0.5)) * uResolution);
@@ -202,30 +172,29 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     float boxDist = length(max(dBox, 0.0)) + min(max(dBox.x, dBox.y), 0.0);
     float portalSafe = mix(1.0, smoothstep(-2.0, 26.0, boxDist), uPortal);
 
-    // Palette: violet -> indigo -> cyan + subtle gold accent
-    vec3 violet = vec3(0.55, 0.36, 0.98);
-    vec3 indigo = vec3(0.39, 0.44, 0.98);
-    vec3 cyan = vec3(0.14, 0.84, 0.94);
-    vec3 gold = vec3(1.0, 0.835, 0.29);
+    // Calm starfield palette: mostly violet/indigo with sparse cyan/gold pinpoints
+    vec3 violet = vec3(0.54, 0.36, 0.96);
+    vec3 indigo = vec3(0.40, 0.44, 0.96);
+    vec3 softCyan = vec3(0.26, 0.80, 0.94);
+    vec3 faintGold = vec3(1.0, 0.85, 0.42);
 
-    vec3 col = mix(violet, indigo, smoothstep(0.0, 0.6, vColorSeed));
-    col = mix(col, cyan, smoothstep(0.58, 0.90, vColorSeed) * 0.88);
-    float isGold = smoothstep(0.90, 0.95, vColorSeed);
-    col = mix(col, gold, isGold * 0.92);
+    vec3 col = mix(violet, indigo, smoothstep(0.0, 0.85, vColorSeed));
+    // Very sparse cyan (~5%) and gold (~2%) pinpoints
+    col = mix(col, softCyan, smoothstep(0.92, 0.96, vColorSeed) * 0.72);
+    col = mix(col, faintGold, smoothstep(0.975, 0.995, vColorSeed) * 0.68);
 
-    // Cursor magnetism shifts slightly cyan-violet; ripple flashes warm gold-cyan
-    col = mix(col, cyan, clamp(vMagnet * 0.65, 0.0, 0.7));
-    col = mix(col, gold, clamp(vRipple * 0.85, 0.0, 0.85));
+    // Subtle ripple glint
+    col = mix(col, softCyan, clamp(vRipple * 0.55, 0.0, 0.55));
 
-    float twinkle = 0.68 + 0.32 * sin(uTime * 2.1 + vPhase * 12.0);
-    float brightness = (0.72 + vMagnet * 0.85 + vRipple * 1.15) * twinkle;
+    float twinkle = 0.72 + 0.28 * sin(uTime * 1.4 + vPhase * 12.0);
+    float brightness = (0.88 + vMagnet * 0.45 + vRipple * 0.65) * twinkle;
 
-    float baseAlpha = mix(0.34, 0.24, uOrder);
-    baseAlpha = mix(baseAlpha, 0.36, uPortal);
-    float introAlpha = smoothstep(0.0, 0.35, vIntro);
+    float baseAlpha = mix(0.32, 0.22, uOrder);
+    baseAlpha = mix(baseAlpha, 0.30, uPortal);
+    float introAlpha = smoothstep(0.0, 0.4, vIntro);
 
-    float alpha = shape * edgeFade * flowMask * portalSafe * baseAlpha * introAlpha * (1.0 + vMagnet * 0.55 + vRipple * 0.85);
-    gl_FragColor = vec4(col * brightness, clamp(alpha, 0.0, 0.95));
+    float alpha = shape * edgeFade * flowMask * portalSafe * vDepthFade * baseAlpha * introAlpha * (1.0 + vMagnet * 0.35 + vRipple * 0.55);
+    gl_FragColor = vec4(col * brightness, clamp(alpha, 0.0, 0.68));
   }
 `;
 
@@ -273,20 +242,22 @@ export const NetworkParticles: React.FC<NetworkParticlesProps> = ({
 
       meta[i * 4] = idxNorm;
       meta[i * 4 + 1] = s1;
-      meta[i * 4 + 2] = s2 * 2 - 1;
+      // Box-Muller-like soft bell distribution around lane center so no hard edge forms
+      const bell = (s2 + seeded(i, 131) - 1.0);
+      meta[i * 4 + 2] = bell;
       meta[i * 4 + 3] = s3;
 
       extra[i * 4] = s4;
       extra[i * 4 + 1] = s5;
-      extra[i * 4 + 2] = Math.pow(s6, 2.2);
+      extra[i * 4 + 2] = Math.pow(s6, 1.8);
       extra[i * 4 + 3] = seeded(i, 113);
 
-      // Outer cosmic nebula scatter positions for 1.5s intro convergence
+      // Gentle wider scatter positions for 1.5s intro convergence
       const ang = s1 * Math.PI * 2;
-      const dist = 5.5 + s4 * 8.5;
-      scatter[i * 3] = (isMobile ? 0 : 2.0) + Math.cos(ang) * dist;
-      scatter[i * 3 + 1] = Math.sin(ang) * dist * 0.72 + (s2 - 0.5) * 3.0;
-      scatter[i * 3 + 2] = (s6 - 0.5) * 7.0 + 2.0;
+      const dist = 4.5 + s4 * 6.5;
+      scatter[i * 3] = (isMobile ? 0 : 2.2) + Math.cos(ang) * dist;
+      scatter[i * 3 + 1] = Math.sin(ang) * dist * 0.65 + bell * 1.4;
+      scatter[i * 3 + 2] = (s6 - 0.5) * 5.0;
     }
 
     const geo = new THREE.BufferGeometry();

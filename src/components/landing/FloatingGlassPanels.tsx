@@ -39,13 +39,6 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
     let rafId = 0;
     const startTime = performance.now();
 
-    // Hero poses (relative to right-stage center on desktop so left 45% stays 100% clear)
-    const heroPoses = [
-      { x: -84, y: -136, z: 38, rx: 6, ry: -10, rz: -1.8, depthScale: 1.0 },
-      { x: 106, y: -6, z: 10, rx: -5, ry: -9, rz: 1.8, depthScale: 0.72 },
-      { x: -16, y: 132, z: -24, rx: 7, ry: -8, rz: -1.4, depthScale: 0.52 },
-    ];
-
     // Ordered staggered column on desktop in Section 3 ("The Shift"): >= 24px gap, slight depth differences, clear of focal node
     const orderedColPoses = [
       { x: -20, y: -138, z: 18 },
@@ -54,16 +47,51 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
     ];
 
     const mobileHeroPoses = [
-      { x: -38, y: 128, z: 20, rx: 5, ry: -6, rz: -1.2, depthScale: 0.7 },
-      { x: 38, y: 254, z: -10, rx: -4, ry: -6, rz: 1.2, depthScale: 0.5 },
+      { x: -46, y: 146, z: 20, rx: 5, ry: -6, rz: -1.2, depthScale: 0.7 },
+      { x: 46, y: 272, z: -10, rx: -4, ry: -6, rz: 1.2, depthScale: 0.5 },
     ];
 
     const tick = (now: number) => {
       const elapsed = (now - startTime) * 0.001;
       const vw = window.innerWidth;
+      const vh = window.innerHeight;
       const m = mouseRef.current;
       m.x += (m.targetX - m.x) * 0.06;
       m.y += (m.targetY - m.y) * 0.06;
+
+      // Desktop hero poses placed cleanly AROUND the right-stage centerpiece (top-left, right, bottom)
+      // with generous clearance so zero cards overlap the centerpiece or left headline.
+      const spreadScale = Math.min(1, vw / 1660);
+      const rightCardMaxX = Math.max(240, vw * 0.5 - vw * 0.195 - 152);
+      const heroPoses = [
+        {
+          x: -Math.round(230 * spreadScale),
+          y: -Math.round(Math.min(205, vh * 0.195)),
+          z: 32,
+          rx: 5,
+          ry: -9,
+          rz: -1.5,
+          depthScale: 0.9,
+        },
+        {
+          x: Math.round(Math.min(342 * Math.max(0.84, spreadScale), rightCardMaxX)),
+          y: -8,
+          z: 14,
+          rx: -4,
+          ry: -8,
+          rz: 1.5,
+          depthScale: 0.75,
+        },
+        {
+          x: -Math.round(16 * spreadScale),
+          y: Math.round(Math.min(225, vh * 0.215)),
+          z: -16,
+          rx: 6,
+          ry: -7,
+          rz: -1.1,
+          depthScale: 0.58,
+        },
+      ];
 
       const s = sceneStateRef.current;
       const order = s.order;
@@ -75,10 +103,10 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
           ? 1
           : Math.max(0, 1 - (s.progress - 0.42) / 0.10);
 
-      // Keep cards cleanly on right half: ~23% right in Hero -> ~13.5% right in Shift (clear of left text AND focal node at 87%)
+      // Keep cards cleanly framed around centerpiece (~19.5% right in Hero -> ~13.5% right in Shift)
       const stageOffsetX = isMobile
         ? 0
-        : vw * (0.23 * (1 - order) + 0.135 * order);
+        : vw * (0.195 * (1 - order) + 0.135 * order);
 
       cardRefs.current.forEach((el, idx) => {
         if (!el) return;
@@ -93,14 +121,7 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
 
         const bob = reducedMotion
           ? 0
-          : Math.sin(elapsed * 1.15 + idx * 1.7) * 5;
-
-        // Gentle orbital sway around the 3D hero centerpiece (fades cleanly into Ordered column)
-        const orbitWeight = reducedMotion ? 0 : 1 - order;
-        const orbitAngle = elapsed * 0.24 + idx * 2.0943951;
-        const orbitX = Math.cos(orbitAngle) * (isMobile ? 6 : 16) * orbitWeight;
-        const orbitY = Math.sin(orbitAngle) * (isMobile ? 5 : 12) * orbitWeight;
-        const orbitZ = Math.sin(orbitAngle * 1.2) * (isMobile ? 8 : 26) * orbitWeight;
+          : Math.sin(elapsed * 1.05 + idx * 1.9) * 3.5;
 
         const driftX =
           (idx === 0 ? -1 : idx === 1 ? 1 : 0.2) * drift * (isMobile ? 20 : 62);
@@ -115,9 +136,9 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
           : base.y + (ordered.y - base.y) * order;
         const targetZ = base.z + (ordered.z - base.z) * order;
 
-        const x = stageOffsetX + targetX + driftX + orbitX;
-        const y = targetY + driftY + bob + orbitY;
-        const z = targetZ + orbitZ;
+        const x = stageOffsetX + targetX + driftX;
+        const y = targetY + driftY + bob;
+        const z = targetZ;
 
         // Max 5 degrees cursor parallax weighted by depth
         const paraY = reducedMotion ? 0 : m.x * 5 * base.depthScale;

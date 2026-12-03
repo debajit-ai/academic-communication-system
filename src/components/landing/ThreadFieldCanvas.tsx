@@ -4,7 +4,6 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   Bloom,
   ChromaticAberration,
-  DepthOfField,
   EffectComposer,
   Noise,
   Vignette,
@@ -48,6 +47,9 @@ class ThreadWebGLErrorBoundary extends Component<
   static getDerivedStateFromError() {
     return { hasError: true };
   }
+  componentDidCatch(error: Error) {
+    console.error('[ACS WebGL fallback]', error);
+  }
   render() {
     if (this.state.hasError) return this.props.fallback;
     return this.props.children;
@@ -60,8 +62,8 @@ export function seeded(i: number, salt: number): number {
 }
 
 export const SEGMENTS_PER_THREAD = 96;
-const DESKTOP_THREADS = 180;
-const MOBILE_THREADS = 72;
+const DESKTOP_THREADS = 128;
+const MOBILE_THREADS = 48;
 
 export const THREAD_VERTEX_SHADER = /* glsl */ `
   attribute float aT;
@@ -94,20 +96,21 @@ export const THREAD_VERTEX_SHADER = /* glsl */ `
     float lane = meta.z;
     float speedVar = 0.65 + meta.w * 0.6;
 
-    // 1) HERO / CHAOS: Airy flowing threads weighted to the right side
+    // 1) HERO / CHAOS: Calmer airy flowing threads weighted to the right side
     float chaosXStart = uIsMobile > 0.5 ? -3.4 : -0.35;
     float chaosXEnd = uIsMobile > 0.5 ? 3.4 : 5.1;
     float chaosX = mix(chaosXStart, chaosXEnd, t);
 
-    float flow = uTime * 0.22 * speedVar;
-    float chaosY = sin(t * 4.4 + phase + flow) * 1.05
-                 + cos(t * 7.1 - phase * 1.3 + flow * 0.8) * 0.42
-                 + lane * 1.55;
+    float flow = uTime * 0.2 * speedVar;
+    float chaosY = sin(t * 4.4 + phase + flow) * 1.0
+                 + cos(t * 7.1 - phase * 1.3 + flow * 0.8) * 0.38
+                 + lane * 1.5;
     if (uIsMobile > 0.5) {
       chaosY -= 1.15;
     }
-    float chaosZ = cos(t * 3.8 + phase * 1.7 + flow * 0.7) * 0.95
-                 + sin(t * 6.2 + lane * 2.5) * 0.34;
+    float chaosZ = cos(t * 3.8 + phase * 1.7 + flow * 0.7) * 0.88
+                 + sin(t * 6.2 + lane * 2.5) * 0.3
+                 - 0.25;
     vec3 chaosPos = vec3(chaosX, chaosY, chaosZ);
 
     // 2) ORDERED BAND (Section 3): Slim parallel curves in right 55%,
@@ -129,28 +132,28 @@ export const THREAD_VERTEX_SHADER = /* glsl */ `
     // Blend Chaos -> Ordered
     vec3 flowPos = mix(chaosPos, orderPos, uOrder);
 
-    // Smooth wide-radius C-infinity Gaussian cursor drift (clamped so no kinks ever form)
+    // Smooth Gaussian cursor drift
     vec2 mousePlane = vec2(uMouse.x * 4.0, uMouse.y * 2.3);
     vec2 delta = flowPos.xy - mousePlane;
     float distSq = dot(delta, delta);
     float gauss = exp(-distSq * 0.11);
     float swayScale = (1.0 - uOrder * 0.55) * (1.0 - uPortal);
-    vec2 cursorDisp = clamp(delta * gauss * 0.15 * swayScale, vec2(-0.22), vec2(0.22));
+    vec2 cursorDisp = clamp(delta * gauss * 0.12 * swayScale, vec2(-0.18), vec2(0.18));
     flowPos.xy += cursorDisp;
-    flowPos.z += clamp(gauss * 0.14 * swayScale, 0.0, 0.18);
+    flowPos.z += clamp(gauss * 0.11 * swayScale, 0.0, 0.14);
 
     // Soft click ripple displacement
     if (uRippleAge < 2.2) {
-      float rWave = uRippleAge * 4.4;
+      float rWave = uRippleAge * 4.2;
       float rDist = length(flowPos.xy - uRippleOrigin);
-      float wave = exp(-pow(rDist - rWave, 2.0) * 2.4) * exp(-uRippleAge * 1.35);
-      flowPos.z += wave * 0.35;
+      float wave = exp(-pow(rDist - rWave, 2.0) * 2.4) * exp(-uRippleAge * 1.45);
+      flowPos.z += wave * 0.28;
     }
 
     // 3) PORTAL (Section 6): 6 concentric symmetrical elliptical rings centered on CTA
-    float threadsTotal = uIsMobile > 0.5 ? 72.0 : 180.0;
+    float threadsTotal = uIsMobile > 0.5 ? 48.0 : 128.0;
     float threadIndex = floor(idxNorm * (threadsTotal - 1.0) + 0.5);
-    float ringBucketSize = uIsMobile > 0.5 ? 12.0 : 30.0;
+    float ringBucketSize = uIsMobile > 0.5 ? 8.0 : 21.333;
     float ringCount = 6.0;
     float ringId = min(ringCount - 1.0, floor(threadIndex / ringBucketSize));
     float ringFrac = ringId / (ringCount - 1.0);
@@ -197,9 +200,9 @@ export const THREAD_VERTEX_SHADER = /* glsl */ `
 
     float rWave = 0.0;
     if (uRippleAge < 2.2) {
-      float rad = uRippleAge * 4.4;
+      float rad = uRippleAge * 4.2;
       float rDist = length(curr.xy - uRippleOrigin);
-      rWave = exp(-pow(rDist - rad, 2.0) * 2.4) * exp(-uRippleAge * 1.35);
+      rWave = exp(-pow(rDist - rad, 2.0) * 2.4) * exp(-uRippleAge * 1.45);
     }
     vRipple = rWave;
 
@@ -214,14 +217,14 @@ export const THREAD_VERTEX_SHADER = /* glsl */ `
     vec2 tangent = len > 0.0001 ? screenDir / len : vec2(1.0, 0.0);
     vec2 normal = vec2(-tangent.y, tangent.x);
 
-    float halfWidthPx = mix(1.15, 0.8, uPortal) + rWave * 0.55;
+    float halfWidthPx = mix(1.06, 0.72, uPortal) + rWave * 0.35;
     vec2 offsetNdc = normal * aSide * (halfWidthPx * 2.0 / uResolution);
     clipCurr.xy += offsetNdc * clipCurr.w;
 
     gl_Position = clipCurr;
     vScreenUv = (clipCurr.xy / max(0.001, clipCurr.w)) * 0.5 + 0.5;
 
-    float wavePos = fract(aT - uTime * (0.12 + aThread.w * 0.08) + aThread.y);
+    float wavePos = fract(aT - uTime * (0.11 + aThread.w * 0.07) + aThread.y);
     vPulse = smoothstep(0.2, 0.0, abs(wavePos - 0.5));
   }
 `;
@@ -246,21 +249,21 @@ export const THREAD_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vScreenUv;
 
   void main() {
-    float profile = exp(-vSide * vSide * 5.6);
+    float profile = exp(-vSide * vSide * 5.8);
 
     // 1.5s intro unfurl reveal
-    float introDraw = smoothstep(vT * 0.55, vT * 0.55 + 0.45, vIntro);
+    float introDraw = smoothstep(vT * 0.5, vT * 0.5 + 0.5, vIntro);
 
-    // 1) Band endpoint falloff (~12% each end) in Hero/Ordered; seamless continuous stroke in Portal
+    // 1) Band endpoint falloff
     float bandEndFade = smoothstep(0.0, 0.14, vT) * smoothstep(1.0, 0.88, vT);
     float endFade = mix(bandEndFade, 1.0, uPortal);
 
-    // 2) Viewport edge alpha falloff so nothing ever hard-clips at screen borders
+    // 2) Viewport edge alpha falloff
     float edgeX = smoothstep(0.0, 0.12, vScreenUv.x) * smoothstep(1.0, 0.88, vScreenUv.x);
     float edgeY = mix(1.0, smoothstep(0.0, 0.14, vScreenUv.y) * smoothstep(1.0, 0.86, vScreenUv.y), uPortal);
     float edgeFade = edgeX * edgeY;
 
-    // 3) Readability masks:
+    // 3) Readability masks: left 45% kept clear on desktop
     float heroSafe = uIsMobile > 0.5
       ? smoothstep(0.58, 0.36, vScreenUv.y)
       : smoothstep(0.43, 0.56, vScreenUv.x);
@@ -277,43 +280,38 @@ export const THREAD_FRAGMENT_SHADER = /* glsl */ `
     float portalSafe = mix(1.0, smoothstep(-2.0, 26.0, boxDist), uPortal);
 
     // 4) Density control
-    float chaosDensity = smoothstep(0.32, 0.40, vColorSeed);
-    float orderedDensity = smoothstep(0.46, 0.54, vPhaseSeed);
+    float chaosDensity = smoothstep(0.28, 0.38, vColorSeed);
+    float orderedDensity = smoothstep(0.44, 0.54, vPhaseSeed);
     float flowDensity = mix(chaosDensity, orderedDensity, uOrder);
 
     float ringBucketCount = 6.0;
-    float threadsTotalFrag = uIsMobile > 0.5 ? 72.0 : 180.0;
-    float ringBucketSize = uIsMobile > 0.5 ? 12.0 : 30.0;
+    float threadsTotalFrag = uIsMobile > 0.5 ? 48.0 : 128.0;
+    float ringBucketSize = uIsMobile > 0.5 ? 8.0 : 21.333;
     float threadIndexFrag = floor(vIdxNorm * (threadsTotalFrag - 1.0) + 0.5);
     float ringLeader = 1.0 - step(0.6, mod(threadIndexFrag + 0.25, ringBucketSize));
     float densityFade = mix(flowDensity, ringLeader, uPortal);
 
-    // 5) Colors: violet -> indigo -> cyan + subtle gold accent
-    vec3 deepViolet = vec3(0.47, 0.22, 0.94);
-    vec3 indigo = vec3(0.39, 0.44, 0.98);
-    vec3 cyanHint = vec3(0.18, 0.84, 0.95);
-    vec3 goldAccent = vec3(1.0, 0.835, 0.29);
+    // 5) Calmer uniform violet/indigo ribbons (no yellow/gold ribbons)
+    vec3 deepViolet = vec3(0.49, 0.25, 0.94);
+    vec3 indigo = vec3(0.41, 0.45, 0.98);
+    vec3 subtleCyan = vec3(0.24, 0.78, 0.94);
 
     float ringIdFrag = min(ringBucketCount - 1.0, floor(threadIndexFrag / ringBucketSize));
     float ringIndexFrac = ringIdFrag / (ringBucketCount - 1.0);
-    vec3 flowColor = mix(deepViolet, indigo, smoothstep(0.0, 0.72, vColorSeed));
-    flowColor = mix(flowColor, cyanHint, smoothstep(0.74, 0.94, vColorSeed) * 0.8);
+    vec3 flowColor = mix(deepViolet, indigo, smoothstep(0.0, 0.8, vColorSeed));
+    flowColor = mix(flowColor, subtleCyan, smoothstep(0.86, 1.0, vColorSeed) * 0.38);
 
-    // Subtle warm gold thread accent (~7% of threads + passing pulses / click ripple)
-    float isGoldThread = smoothstep(0.92, 0.96, vColorSeed) * (1.0 - uPortal * 0.5);
-    flowColor = mix(flowColor, goldAccent, isGoldThread * 0.65);
-
-    vec3 portalColor = mix(deepViolet, cyanHint, ringIndexFrac);
+    vec3 portalColor = mix(deepViolet, subtleCyan, ringIndexFrac * 0.75);
     vec3 baseColor = mix(flowColor, portalColor, uPortal);
-    baseColor = mix(baseColor, goldAccent, clamp(vRipple * 0.75, 0.0, 0.75));
+    baseColor = mix(baseColor, subtleCyan, clamp(vRipple * 0.55, 0.0, 0.55));
 
     float convergeZone = smoothstep(0.68, 0.94, vT) * (1.0 - uPortal);
-    float focalBoost = convergeZone * uOrder * 0.45;
-    float brightness = 0.54 + vPulse * 0.48 + vRipple * 0.75 + focalBoost + uPortal * (0.28 + vPulse * 0.22);
+    float focalBoost = convergeZone * uOrder * 0.42;
+    float brightness = 0.72 + vPulse * 0.48 + vRipple * 0.5 + focalBoost + uPortal * (0.28 + vPulse * 0.2);
 
-    float chaosAlpha = 0.12 + vPulse * 0.13 + vRipple * 0.16;
-    float orderedAlpha = 0.085 + vPulse * 0.065 + convergeZone * 0.055;
-    float portalAlpha = 0.22 + vPulse * 0.12;
+    float chaosAlpha = 0.145 + vPulse * 0.14 + vRipple * 0.14;
+    float orderedAlpha = 0.088 + vPulse * 0.065 + convergeZone * 0.055;
+    float portalAlpha = 0.21 + vPulse * 0.11;
     float stateAlpha = mix(mix(chaosAlpha, orderedAlpha, uOrder), portalAlpha, uPortal);
 
     float alpha = profile * introDraw * endFade * edgeFade * flowMask * portalSafe * densityFade * stateAlpha;
@@ -361,21 +359,12 @@ const PORTAL_GLOW_FS = /* glsl */ `
   }
 `;
 
-interface LivingNetworkSceneProps extends ThreadFieldCanvasProps {
-  highQualityFx: boolean;
-  onDeclinePerf: () => void;
-  onInclinePerf: () => void;
-}
-
-const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
+const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
   sceneStateRef,
   rippleTriggerRef,
   reducedMotion,
   isMobile,
   paused,
-  highQualityFx,
-  onDeclinePerf,
-  onInclinePerf,
 }) => {
   const { camera, pointer, size } = useThree();
   const threadCount = isMobile ? MOBILE_THREADS : DESKTOP_THREADS;
@@ -472,7 +461,7 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
     []
   );
 
-  const chromaOffset = useMemo(() => new THREE.Vector2(0.00045, 0.00045), []);
+  const chromaOffset = useMemo(() => new THREE.Vector2(0.00018, 0.00018), []);
 
   useEffect(() => {
     return () => {
@@ -484,7 +473,7 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
   }, [instancedGeometry, shaderMaterial, focalMaterial, portalGlowMaterial]);
 
   const timeRef = useRef(0);
-  const introElapsedRef = useRef(0);
+  const introStartMsRef = useRef<number | null>(null);
   const introRef = useRef(config.fx.landingIntroSequence && !reducedMotion ? 0 : 1);
   const orderRef = useRef(0);
   const portalRef = useRef(0);
@@ -493,7 +482,6 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
   const mouseRef = useRef({ x: 0, y: 0 });
   const rippleStateRef = useRef({ x: 99, y: 99, age: 99 });
   const lastRippleStampRef = useRef(0);
-
   const camStateRef = useRef({ camZ: 8.6, camY: 0 });
 
   useFrame((_, rawDelta) => {
@@ -502,10 +490,12 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
     const speedFactor = reducedMotion ? 0.08 : 1;
     timeRef.current += delta * speedFactor;
 
-    // 1.5s Intro Assembly Progress
     if (config.fx.landingIntroSequence && !reducedMotion && introRef.current < 1) {
-      introElapsedRef.current += delta;
-      introRef.current = Math.min(1, introElapsedRef.current / 1.5);
+      if (introStartMsRef.current === null) {
+        introStartMsRef.current = performance.now();
+      }
+      const wallElapsed = (performance.now() - introStartMsRef.current) / 1000;
+      introRef.current = Math.min(1, wallElapsed / 1.5);
     } else {
       introRef.current = 1;
     }
@@ -526,7 +516,6 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
       mouseRef.current.y += (pointer.y - mouseRef.current.y) * mouseDamp;
     }
 
-    // Track click ripple
     const trig = rippleTriggerRef?.current;
     if (trig && trig.timestamp !== lastRippleStampRef.current) {
       lastRippleStampRef.current = trig.timestamp;
@@ -535,9 +524,8 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
       rippleStateRef.current.age += delta;
     }
 
-    // Scroll + mouse camera parallax
-    const camX = reducedMotion ? 0 : mouseRef.current.x * 0.24 * (1 - portalRef.current * 0.5);
-    const camYOffset = reducedMotion ? 0 : mouseRef.current.y * 0.14 * (1 - portalRef.current * 0.5);
+    const camX = reducedMotion ? 0 : mouseRef.current.x * 0.2 * (1 - portalRef.current * 0.5);
+    const camYOffset = reducedMotion ? 0 : mouseRef.current.y * 0.12 * (1 - portalRef.current * 0.5);
     camera.position.set(camX, camStateRef.current.camY + camYOffset, camStateRef.current.camZ);
     camera.lookAt(camX * 0.18, camStateRef.current.camY * 0.35, 0);
 
@@ -564,62 +552,46 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
     portalGlowMaterial.uniforms.uIntensity.value = portalRef.current;
   });
 
-  const enableFullPost = config.fx.landingPostProcessing && !reducedMotion && !isMobile && highQualityFx;
-  const enableLightPost = config.fx.landingPostProcessing && !reducedMotion && !enableFullPost;
-
   return (
     <>
       <color attach="background" args={['#050508']} />
 
       <AdaptiveDpr pixelated />
-      <PerformanceMonitor
-        bounds={() => [44, 58]}
-        onDecline={onDeclinePerf}
-        onIncline={onInclinePerf}
-      />
 
-      {/* Local procedural Lightformer Environment for glassy centerpiece reflections (zero network requests) */}
+      {/* Local procedural studio reflections for crisp glass bevels (zero network requests) */}
       {config.fx.landingCenterpiece && (
         <Environment resolution={128} frames={1}>
           <Lightformer
             form="rect"
-            intensity={2.4}
+            intensity={2.8}
+            color="#F5F3FF"
+            scale={[8, 2.2, 1]}
+            position={[-2.5, 4, 4]}
+            target={[0, 0, 0]}
+          />
+          <Lightformer
+            form="rect"
+            intensity={2.2}
             color="#A78BFA"
             scale={[6, 3, 1]}
-            position={[-3, 3, 3]}
+            position={[4, 1, 3]}
             target={[0, 0, 0]}
           />
           <Lightformer
             form="rect"
-            intensity={2.1}
-            color="#22D3EE"
-            scale={[5, 2.5, 1]}
-            position={[4, 0, 2]}
-            target={[0, 0, 0]}
-          />
-          <Lightformer
-            form="ring"
-            intensity={1.6}
-            color="#FFD54A"
-            scale={[3.2, 3.2, 1]}
-            position={[1, -3.5, 2]}
-            target={[0, 0, 0]}
-          />
-          <Lightformer
-            form="rect"
-            intensity={1.4}
-            color="#F5F3FF"
-            scale={[8, 1.2, 1]}
-            position={[0, 5, -2]}
+            intensity={1.5}
+            color="#8B5CF6"
+            scale={[5, 2, 1]}
+            position={[-3, -3, 2]}
             target={[0, 0, 0]}
           />
         </Environment>
       )}
 
-      {/* Living Communication Network Ribbons */}
+      {/* Calm Violet/Indigo Flowing Ribbons */}
       <mesh geometry={instancedGeometry} material={shaderMaterial} frustumCulled={false} />
 
-      {/* GPU-Instanced Particle Constellation (8,000 desktop / 2,500 mobile) */}
+      {/* Sparse Starfield-like Particle Halo (~2,500 desktop / ~900 mobile) */}
       {config.fx.landingParticles && (
         <NetworkParticles
           isMobile={isMobile}
@@ -635,11 +607,10 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
         />
       )}
 
-      {/* Glassy ACS Stacked-Layers Hero Centerpiece */}
+      {/* Clean Glassy ACS Centerpiece */}
       {config.fx.landingCenterpiece && (
         <HeroCenterpiece3D
           isMobile={isMobile}
-          highQualityFx={highQualityFx}
           reducedMotion={reducedMotion}
           introRef={introRef}
           orderRef={orderRef}
@@ -663,39 +634,22 @@ const LivingNetworkScene: React.FC<LivingNetworkSceneProps> = ({
         <planeGeometry args={[1, 1]} />
       </mesh>
 
-      {enableFullPost && (
+      {/* Single stable light Post-Processing pipeline (never remounted at runtime) */}
+      {config.fx.landingPostProcessing && !reducedMotion && (
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={0.72}
-            luminanceSmoothing={0.28}
-            intensity={0.42}
-          />
-          <DepthOfField
-            worldFocusDistance={9.6}
-            worldFocusRange={18.0}
-            bokehScale={0.65}
+            luminanceThreshold={0.78}
+            luminanceSmoothing={0.25}
+            intensity={0.26}
           />
           <ChromaticAberration
             offset={chromaOffset}
             radialModulation
-            modulationOffset={0.38}
+            modulationOffset={0.45}
           />
-          <Vignette eskil={false} offset={0.24} darkness={0.54} />
-          <Noise opacity={0.018} />
-        </EffectComposer>
-      )}
-
-      {enableLightPost && (
-        <EffectComposer multisampling={0}>
-          <Bloom
-            mipmapBlur
-            luminanceThreshold={0.74}
-            luminanceSmoothing={0.28}
-            intensity={0.38}
-          />
-          <Vignette eskil={false} offset={0.24} darkness={0.54} />
-          <Noise opacity={0.018} />
+          <Vignette eskil={false} offset={0.28} darkness={0.56} />
+          <Noise opacity={0.01} />
         </EffectComposer>
       )}
     </>
@@ -710,11 +664,9 @@ const ThreadFieldCanvas: React.FC<ThreadFieldCanvasProps> = ({
   paused,
 }) => {
   const [dpr, setDpr] = useState<[number, number]>(isMobile ? [1, 1.15] : [1, 1.5]);
-  const [highQualityFx, setHighQualityFx] = useState(!isMobile);
 
   useEffect(() => {
     setDpr(isMobile ? [1, 1.15] : [1, 1.5]);
-    setHighQualityFx(!isMobile);
   }, [isMobile]);
 
   return (
@@ -730,23 +682,19 @@ const ThreadFieldCanvas: React.FC<ThreadFieldCanvasProps> = ({
             alpha: false,
           }}
         >
+          <PerformanceMonitor
+            bounds={() => [44, 58]}
+            onDecline={() => setDpr([1, 1])}
+            onIncline={() => {
+              if (!isMobile) setDpr([1, 1.5]);
+            }}
+          />
           <LivingNetworkScene
             sceneStateRef={sceneStateRef}
             rippleTriggerRef={rippleTriggerRef}
             reducedMotion={reducedMotion}
             isMobile={isMobile}
             paused={paused}
-            highQualityFx={highQualityFx}
-            onDeclinePerf={() => {
-              setDpr([1, 1]);
-              setHighQualityFx(false);
-            }}
-            onInclinePerf={() => {
-              if (!isMobile) {
-                setDpr([1, 1.5]);
-                setHighQualityFx(true);
-              }
-            }}
           />
         </Canvas>
       </div>

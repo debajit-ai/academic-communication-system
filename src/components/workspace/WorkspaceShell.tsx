@@ -6,12 +6,14 @@ import { OnboardingProvider } from '../../context/OnboardingContext';
 import { useTheme } from '../../context/ThemeContext';
 import { tokens } from '../../design-system/tokens';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useTabNotificationBadge } from '../../hooks/useTabNotificationBadge';
 import { emitOnboardingAction } from '../../utils/onboarding';
 import { RoleView } from '../../types/acs';
 import { Skeleton } from '../primitives';
 import { AskDoubtModal } from '../student/AskDoubtModal';
 import { CommandPalette } from './CommandPalette';
 import { DemoTourOverlay } from './DemoTourOverlay';
+import { GoldNotificationToast } from './GoldNotificationToast';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ShortcutsModal } from './ShortcutsModal';
 import { Sidebar } from './Sidebar';
@@ -42,11 +44,13 @@ const SECTION_TITLES: Record<string, string> = {
 };
 
 export const WorkspaceShell: React.FC = () => {
-  const { state, setRole } = useACS();
+  const { state, setRole, unreadNotificationCount } = useACS();
   const { theme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const reducedMotion = usePrefersReducedMotion();
+
+  useTabNotificationBadge(unreadNotificationCount, state.role === 'faculty');
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -244,6 +248,8 @@ export const WorkspaceShell: React.FC = () => {
           }}
           prefill={askPrefill}
         />
+
+        <GoldNotificationToast />
       </div>
     </OnboardingProvider>
   );

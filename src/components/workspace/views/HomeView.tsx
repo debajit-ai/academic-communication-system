@@ -2,13 +2,18 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowBigUp,
   CalendarClock,
+  CheckCheck,
   CheckCircle2,
+  Eye,
   MessageSquarePlus,
   Search,
+  Send,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { config } from '../../../config/acsConfig';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { findDeflectionMatches } from '../../../utils/deflection';
@@ -30,7 +35,12 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
-  const { state, recordDeflection } = useACS();
+  const {
+    state,
+    recordDeflection,
+    lastSubmittedTracker,
+    clearLastSubmittedTracker,
+  } = useACS();
   const navigate = useNavigate();
 
   const [smartQuery, setSmartQuery] = useState('');
@@ -151,6 +161,74 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
 
       {/* Getting Started Checklist (collapsible, auto-ticks actions) */}
       <GettingStartedChecklist />
+
+      {/* Live Student Submission Status Tracker ("Sent -> Delivered -> Seen by faculty") */}
+      {config.notify.studentDeliveryStatus && lastSubmittedTracker && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{ borderRadius: tokens.radii.md }}
+          className="flex flex-wrap items-center justify-between gap-3 border border-emerald-500/35 bg-emerald-500/[0.07] px-4 py-3"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] font-semibold text-emerald-400">
+                {lastSubmittedTracker.ticketCode}
+              </span>
+              <span className="text-xs font-semibold text-[var(--ws-text)]">
+                Sent. Faculty notified
+              </span>
+              <span className="text-[11px] text-[var(--ws-text-muted)]">
+                · {lastSubmittedTracker.facultyName}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-[var(--ws-text-secondary)]">
+              {lastSubmittedTracker.title}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 font-mono text-[11px]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-400">
+                <Send className="h-2.5 w-2.5" />
+                Sent
+              </span>
+              <span className="text-[var(--ws-text-muted)]">→</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
+                  lastSubmittedTracker.status === 'delivered' ||
+                  lastSubmittedTracker.status === 'seen'
+                    ? 'bg-emerald-500/20 text-emerald-400'
+                    : 'bg-[var(--ws-surface)] text-[var(--ws-text-muted)]'
+                }`}
+              >
+                <CheckCheck className="h-2.5 w-2.5" />
+                Delivered
+              </span>
+              <span className="text-[var(--ws-text-muted)]">→</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
+                  lastSubmittedTracker.status === 'seen'
+                    ? 'border border-[var(--acs-gold-border)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)]'
+                    : 'bg-[var(--ws-surface)] text-[var(--ws-text-muted)]'
+                }`}
+              >
+                <Eye className="h-2.5 w-2.5" />
+                Seen by faculty
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={clearLastSubmittedTracker}
+              aria-label="Dismiss status tracker"
+              className="rounded-lg p-1 text-[var(--ws-text-muted)] hover:bg-[var(--ws-hover)] hover:text-[var(--ws-text)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Faculty Live Now — Compact Avatar Row (Click -> Book) */}
       <div data-tour="student-faculty-live" className="space-y-3">

@@ -37,9 +37,16 @@ export const tokens = {
       soft: 'rgba(139, 92, 246, 0.14)',
       glow: 'rgba(139, 92, 246, 0.25)',
     },
+    gold: {
+      bright: '#FFD54A',
+      primary: '#F5B700',
+      amber: '#FFB300',
+      soft: 'rgba(245, 183, 0, 0.14)',
+      glow: 'rgba(255, 213, 74, 0.34)',
+    },
     semantic: {
       success: '#10B981',
-      warning: '#F59E0B',
+      warning: '#F5B700',
       danger: '#EF4444',
     },
   },

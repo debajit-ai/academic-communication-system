@@ -1,17 +1,45 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { config } from '../config/acsConfig';
+import {
+  acknowledgeNotification as ackNotificationApi,
+  createServerDoubt,
+  fetchServerDoubts,
+  fetchSessionToken,
+  fetchUnreadNotifications,
+  markAllNotificationsRead as markAllReadApi,
+  markNotificationRead as markReadApi,
+  patchServerDoubt,
+  resetServerDemo,
+  subscribeRealtimeChannel,
+} from '../services/realtimeClient';
 import {
   ACSState,
   AnnouncementTemplate,
   CabinStatus,
   CRDigestItem,
   DoubtCategory,
+  DoubtDeliveryStatus,
+  DoubtItem,
+  NotificationPriority,
+  NotificationRecord,
+  RealtimeConnectionStatus,
   RoleView,
   TriageBucket,
   Weekday,
 } from '../types/acs';
+import { playGoldNotificationChime } from '../utils/chime';
 import { findDeflectionMatches } from '../utils/deflection';
 import { emitOnboardingAction } from '../utils/onboarding';
 import { loadACSState, resetACSState, saveACSState } from '../utils/storage';
+import { useAuth } from './AuthContext';
 
 export interface ToastMessage {
   id: string;
@@ -20,12 +48,23 @@ export interface ToastMessage {
   variant?: 'violet' | 'emerald' | 'amber' | 'error';
 }
 
+export interface StudentSubmissionTracker {
+  doubtId: string;
+  ticketCode: string;
+  title: string;
+  courseCode: string;
+  facultyName: string;
+  status: DoubtDeliveryStatus;
+  createdAt: string;
+}
+
 interface CreateDoubtInput {
   courseId: string;
   category: DoubtCategory;
   lectureTopic: string;
   title: string;
   description: string;
+  priority?: NotificationPriority;
 }
 
 interface CreateCRDigestInput {
@@ -33,6 +72,55 @@ interface CreateCRDigestInput {
   title: string;
   batchLabel: string;
   items: Omit<CRDigestItem, 'id'>[];
+}
+
+const SOUND_SETTING_KEY = 'acs_gold_sound_chime_v1';
+const LIVE_DEMO_SETTING_KEY = 'acs_live_demo_mode_v1';
+const TAB_ROLE_KEY = 'acs_tab_role_override_v1';
+const TAB_FACULTY_KEY = 'acs_tab_faculty_override_v1';
+
+const STATUS_RANK: Record<DoubtDeliveryStatus, number> = {
+  sent: 1,
+  delivered: 2,
+  seen: 3,
+};
+
+function maxDeliveryStatus(
+  a?: DoubtDeliveryStatus,
+  b?: DoubtDeliveryStatus
+): DoubtDeliveryStatus {
+  const rankA = a ? STATUS_RANK[a] : 0;
+  const rankB = b ? STATUS_RANK[b] : 0;
+  if (rankB > rankA && b) return b;
+  return a ?? b ?? 'sent';
+}
+
+function readBooleanPref(key: string, fallback: boolean): boolean {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function loadInitialStateWithTabRole(): ACSState {
+  const base = loadACSState();
+  if (typeof window === 'undefined') return base;
+  try {
+    const tabRole = window.sessionStorage.getItem(TAB_ROLE_KEY) as RoleView | null;
+    const tabFac = window.sessionStorage.getItem(TAB_FACULTY_KEY);
+    return {
+      ...base,
+      role: tabRole === 'student' || tabRole === 'faculty' || tabRole === 'cr' ? tabRole : base.role,
+      activeFacultyId: tabFac || base.activeFacultyId,
+    };
+  } catch {
+    return base;
+  }
 }
 
 interface ACSContextValue {
@@ -84,16 +172,91 @@ interface ACSContextValue {
   replyToCRDigest: (digestId: string, reply: string) => void;
   sendFacultyThanks: (facultyId: string, slotLabel: string, message?: string) => void;
   resetDemo: () => void;
+
+  // Part 3: Realtime Gold Notification state & actions
+  realtimeStatus: RealtimeConnectionStatus;
+  notifications: NotificationRecord[];
+  unreadNotificationCount: number;
+  activeGoldToast: NotificationRecord | null;
+  dismissGoldToast: () => void;
+  bellRingTrigger: number;
+  latestArrivedDoubtId: string | null;
+  clearLatestArrivedDoubtId: () => void;
+  soundChimeEnabled: boolean;
+  setSoundChimeEnabled: (enabled: boolean) => void;
+  liveDemoMode: boolean;
+  setLiveDemoMode: (enabled: boolean) => void;
+  lastSubmittedTracker: StudentSubmissionTracker | null;
+  clearLastSubmittedTracker: () => void;
+  markNotificationRead: (notificationId: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  acknowledgeNotification: (notificationId: string) => Promise<void>;
+  acknowledgeDoubtNotifications: (doubtId: string) => Promise<void>;
 }
 
 const ACSContext = createContext<ACSContextValue | null>(null);
 
 export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<ACSState>(() => loadACSState());
+  const { auth } = useAuth();
+
+  const [state, setState] = useState<ACSState>(() => loadInitialStateWithTabRole());
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  // Part 3 Realtime state
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeConnectionStatus>(
+    config.notify.realtimeSSE ? 'reconnecting' : 'disabled'
+  );
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [activeGoldToast, setActiveGoldToast] = useState<NotificationRecord | null>(null);
+  const [bellRingTrigger, setBellRingTrigger] = useState(0);
+  const [latestArrivedDoubtId, setLatestArrivedDoubtId] = useState<string | null>(null);
+  const [lastSubmittedTracker, setLastSubmittedTracker] =
+    useState<StudentSubmissionTracker | null>(null);
+
+  const [soundChimeEnabled, setSoundChimeEnabledState] = useState<boolean>(() =>
+    readBooleanPref(SOUND_SETTING_KEY, config.notify.soundChimeDefault)
+  );
+  const [liveDemoMode, setLiveDemoModeState] = useState<boolean>(() =>
+    readBooleanPref(LIVE_DEMO_SETTING_KEY, config.notify.liveDemoModeDefault)
+  );
+
+  const tokenRef = useRef<string | null>(null);
+  const soundEnabledRef = useRef(soundChimeEnabled);
+  const liveDemoModeRef = useRef(liveDemoMode);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notificationsRef = useRef<NotificationRecord[]>([]);
+  const pendingStatusMapRef = useRef<Map<string, DoubtDeliveryStatus>>(new Map());
+
+  useEffect(() => {
+    notificationsRef.current = notifications;
+  }, [notifications]);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundChimeEnabled;
+    try {
+      window.localStorage.setItem(SOUND_SETTING_KEY, String(soundChimeEnabled));
+    } catch {
+      // ignore
+    }
+  }, [soundChimeEnabled]);
+
+  useEffect(() => {
+    liveDemoModeRef.current = liveDemoMode;
+    try {
+      window.localStorage.setItem(LIVE_DEMO_SETTING_KEY, String(liveDemoMode));
+    } catch {
+      // ignore
+    }
+  }, [liveDemoMode]);
 
   useEffect(() => {
     saveACSState(state);
+    try {
+      window.sessionStorage.setItem(TAB_ROLE_KEY, state.role);
+      window.sessionStorage.setItem(TAB_FACULTY_KEY, state.activeFacultyId);
+    } catch {
+      // ignore
+    }
   }, [state]);
 
   useEffect(() => {
@@ -101,6 +264,270 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const timer = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // Auto-dismiss gold toast after a comfortable window (longer in Live Demo Mode)
+  useEffect(() => {
+    if (!activeGoldToast) return;
+    const duration = liveDemoMode ? 14_000 : 8_000;
+    const timer = window.setTimeout(() => setActiveGoldToast(null), duration);
+    return () => window.clearTimeout(timer);
+  }, [activeGoldToast, liveDemoMode]);
+
+  const mergeServerDoubts = useCallback((incoming: DoubtItem[]) => {
+    if (incoming.length === 0) return;
+    setState((prev) => {
+      const byId = new Map<string, DoubtItem>();
+      const orderedIds: string[] = [];
+
+      // Keep server-synced items on top if newly arrived, updating existing matches
+      for (const item of incoming) {
+        const existing = prev.doubts.find(
+          (d) => d.id === item.id || d.ticketCode === item.ticketCode
+        );
+        const merged: DoubtItem = existing
+          ? {
+              ...existing,
+              ...item,
+              delivery_status: maxDeliveryStatus(
+                existing.delivery_status,
+                item.delivery_status
+              ),
+            }
+          : item;
+        if (!byId.has(merged.id)) {
+          byId.set(merged.id, merged);
+          orderedIds.push(merged.id);
+        }
+      }
+
+      for (const existing of prev.doubts) {
+        const alreadyMerged = incoming.some(
+          (inc) => inc.id === existing.id || inc.ticketCode === existing.ticketCode
+        );
+        if (!alreadyMerged && !byId.has(existing.id)) {
+          byId.set(existing.id, existing);
+          orderedIds.push(existing.id);
+        }
+      }
+
+      return {
+        ...prev,
+        doubts: orderedIds.map((id) => byId.get(id)!),
+      };
+    });
+  }, []);
+
+  const upsertNotifications = useCallback(
+    (incomingList: NotificationRecord[], options?: { isRealtimePush?: boolean }) => {
+      if (incomingList.length === 0) return;
+      setNotifications((prev) => {
+        const map = new Map<string, NotificationRecord>();
+        for (const n of incomingList) map.set(n.id, n);
+        for (const n of prev) {
+          if (!map.has(n.id)) map.set(n.id, n);
+        }
+        return Array.from(map.values()).sort(
+          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      });
+
+      const freshUnread = incomingList.filter(
+        (n) => n.read_at === null && !seenNotifIdsRef.current.has(n.id)
+      );
+      if (freshUnread.length > 0) {
+        for (const n of freshUnread) seenNotifIdsRef.current.add(n.id);
+        const top = freshUnread[0];
+
+        if (config.notify.goldToast) {
+          setActiveGoldToast(top);
+        }
+        setBellRingTrigger((c) => c + 1);
+        setLatestArrivedDoubtId(top.doubt_id);
+
+        if (options?.isRealtimePush && soundEnabledRef.current) {
+          playGoldNotificationChime(top.priority);
+        }
+      }
+    },
+    []
+  );
+
+  // Scoped SSE Realtime connection & Offline catch-up
+  useEffect(() => {
+    if (!config.notify.realtimeSSE || !auth.isAuthenticated || !auth.user) {
+      setRealtimeStatus(config.notify.realtimeSSE ? 'offline' : 'disabled');
+      tokenRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    let unsubscribeSSE: (() => void) | null = null;
+
+    const activeFac =
+      state.faculty.find((f) => f.id === state.activeFacultyId) ?? state.faculty[0];
+    const isFaculty = state.role === 'faculty';
+
+    const sessionPayload = isFaculty
+      ? {
+          userId: activeFac.id,
+          name: activeFac.name,
+          role: 'faculty' as const,
+          facultyId: activeFac.id,
+        }
+      : {
+          userId: auth.user.id || 'stu-aarav',
+          name: state.role === 'cr' ? state.crName : state.studentName,
+          role: state.role,
+        };
+
+    const syncCatchUp = async (token: string) => {
+      try {
+        const serverDoubts = await fetchServerDoubts(token);
+        if (cancelled) return;
+        mergeServerDoubts(serverDoubts);
+
+        if (isFaculty) {
+          const unreadRes = await fetchUnreadNotifications(token);
+          if (cancelled) return;
+          const scopedUnread = unreadRes.notifications.filter(
+            (n) => n.recipient_faculty_id === activeFac.id
+          );
+          setNotifications((prev) => {
+            const map = new Map<string, NotificationRecord>();
+            for (const n of scopedUnread) map.set(n.id, n);
+            for (const existing of prev) {
+              if (
+                existing.recipient_faculty_id === activeFac.id &&
+                !map.has(existing.id)
+              ) {
+                map.set(existing.id, existing);
+              }
+            }
+            return Array.from(map.values()).sort(
+              (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+            );
+          });
+
+          // Surface missed unread notification from offline window
+          const unseenMissed = scopedUnread.filter(
+            (n) => n.read_at === null && !seenNotifIdsRef.current.has(n.id)
+          );
+          if (unseenMissed.length > 0) {
+            for (const n of unseenMissed) seenNotifIdsRef.current.add(n.id);
+            const newest = unseenMissed[0];
+            if (config.notify.goldToast) setActiveGoldToast(newest);
+            setBellRingTrigger((c) => c + 1);
+            setLatestArrivedDoubtId(newest.doubt_id);
+          }
+        }
+      } catch {
+        // Server unreachable; keep local state functional
+      }
+    };
+
+    const init = async () => {
+      try {
+        const token = await fetchSessionToken(sessionPayload);
+        if (cancelled) return;
+        tokenRef.current = token;
+
+        // Clear notifications from another faculty persona when switching
+        if (isFaculty) {
+          setNotifications((prev) =>
+            prev.filter((n) => n.recipient_faculty_id === activeFac.id)
+          );
+        } else {
+          setNotifications([]);
+          setActiveGoldToast(null);
+        }
+
+        const sseUrl = isFaculty
+          ? `/api/events/faculty?token=${encodeURIComponent(token)}`
+          : `/api/events/student?token=${encodeURIComponent(token)}`;
+
+        unsubscribeSSE = subscribeRealtimeChannel(sseUrl, {
+          onStatusChange: (status) => {
+            if (!cancelled) setRealtimeStatus(status);
+          },
+          onConnected: () => {
+            if (!cancelled) void syncCatchUp(token);
+          },
+          onNotificationNew: ({ notification, doubt }) => {
+            if (cancelled) return;
+            if (notification.recipient_faculty_id !== activeFac.id) return;
+            if (doubt) mergeServerDoubts([doubt]);
+            upsertNotifications([notification], { isRealtimePush: true });
+          },
+          onNotificationUpdated: ({ notification }) => {
+            if (cancelled) return;
+            if (notification.recipient_faculty_id !== activeFac.id) return;
+            setNotifications((prev) =>
+              prev.map((n) => (n.id === notification.id ? notification : n))
+            );
+            setActiveGoldToast((prev) =>
+              prev && prev.id === notification.id && !notification.is_highlighted
+                ? null
+                : prev
+            );
+          },
+          onDoubtNew: ({ doubt }) => {
+            if (cancelled) return;
+            mergeServerDoubts([doubt]);
+          },
+          onDoubtStatus: ({ doubtId, ticketCode, status, doubt }) => {
+            if (cancelled) return;
+            const prevBuffered = pendingStatusMapRef.current.get(doubtId);
+            pendingStatusMapRef.current.set(
+              doubtId,
+              maxDeliveryStatus(prevBuffered, status)
+            );
+            if (doubt) {
+              mergeServerDoubts([doubt]);
+            } else {
+              setState((prev) => ({
+                ...prev,
+                doubts: prev.doubts.map((d) =>
+                  d.id === doubtId || d.ticketCode === ticketCode
+                    ? { ...d, delivery_status: maxDeliveryStatus(d.delivery_status, status) }
+                    : d
+                ),
+              }));
+            }
+
+            setLastSubmittedTracker((prev) => {
+              if (!prev) return prev;
+              if (prev.doubtId !== doubtId && prev.ticketCode !== ticketCode) return prev;
+              return {
+                ...prev,
+                doubtId,
+                ticketCode,
+                status: maxDeliveryStatus(prev.status, status),
+              };
+            });
+          },
+        });
+      } catch {
+        if (!cancelled) setRealtimeStatus('offline');
+      }
+    };
+
+    void init();
+
+    return () => {
+      cancelled = true;
+      unsubscribeSSE?.();
+    };
+  }, [
+    auth.isAuthenticated,
+    auth.user,
+    state.role,
+    state.activeFacultyId,
+    state.studentName,
+    state.crName,
+    state.faculty,
+    mergeServerDoubts,
+    upsertNotifications,
+  ]);
 
   const showToast = (
     title: string,
@@ -116,6 +543,9 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const dismissToast = () => setToast(null);
+  const dismissGoldToast = () => setActiveGoldToast(null);
+  const clearLatestArrivedDoubtId = () => setLatestArrivedDoubtId(null);
+  const clearLastSubmittedTracker = () => setLastSubmittedTracker(null);
 
   const setRole = (role: RoleView) => {
     setState((prev) => ({ ...prev, role }));
@@ -152,54 +582,153 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const markNotificationRead = useCallback(async (notificationId: string) => {
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.id === notificationId && !n.read_at ? { ...n, read_at: nowIso } : n
+      )
+    );
+    const token = tokenRef.current;
+    if (token && config.notify.realtimeSSE) {
+      try {
+        await markReadApi(token, notificationId);
+      } catch {
+        // optimistic update kept
+      }
+    }
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((n) => (n.read_at ? n : { ...n, read_at: nowIso }))
+    );
+    const token = tokenRef.current;
+    if (token && config.notify.realtimeSSE) {
+      try {
+        await markAllReadApi(token);
+      } catch {
+        // optimistic update kept
+      }
+    }
+  }, []);
+
+  const acknowledgeNotification = useCallback(async (notificationId: string) => {
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.id === notificationId
+          ? {
+              ...n,
+              read_at: n.read_at ?? nowIso,
+              acknowledged_at: nowIso,
+              is_highlighted: false,
+            }
+          : n
+      )
+    );
+    setActiveGoldToast((prev) => (prev?.id === notificationId ? null : prev));
+
+    const token = tokenRef.current;
+    if (token && config.notify.realtimeSSE) {
+      try {
+        await ackNotificationApi(token, notificationId);
+      } catch {
+        // optimistic update kept
+      }
+    }
+  }, []);
+
+  const acknowledgeDoubtNotifications = useCallback(async (doubtId: string) => {
+    const matching = notificationsRef.current.filter(
+      (n) => n.doubt_id === doubtId && (n.is_highlighted || n.read_at === null)
+    );
+    if (matching.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const matchIds = new Set(matching.map((m) => m.id));
+    setNotifications((prev) =>
+      prev.map((n) =>
+        matchIds.has(n.id)
+          ? {
+              ...n,
+              read_at: n.read_at ?? nowIso,
+              acknowledged_at: nowIso,
+              is_highlighted: false,
+            }
+          : n
+      )
+    );
+    setActiveGoldToast((prev) => (prev && matchIds.has(prev.id) ? null : prev));
+
+    const token = tokenRef.current;
+    if (token && config.notify.realtimeSSE) {
+      for (const m of matching) {
+        void ackNotificationApi(token, m.id).catch(() => {});
+      }
+    }
+  }, []);
+
   const createDoubt = (input: CreateDoubtInput): string => {
     const nextNum =
       state.doubts.reduce((max, item) => {
         const num = Number(item.ticketCode.replace('ACS-', ''));
         return Number.isNaN(num) ? max : Math.max(max, num);
       }, 112) + 1;
-    const ticketCode = `ACS-${nextNum}`;
-    const id = `dbt-${Date.now()}`;
+    const optimisticTicketCode = `ACS-${nextNum}`;
+    const optimisticId = `dbt-${Date.now()}`;
+    const idempotencyKey = `idk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+    const course = state.courses.find((c) => c.id === input.courseId);
     const fac = state.faculty.find((f) => f.courseId === input.courseId);
+    const priority: NotificationPriority =
+      input.priority === 'urgent' || input.category === 'Grading' ? 'urgent' : 'normal';
     const autoBucket: TriageBucket =
-      input.category === 'Grading'
+      priority === 'urgent' || input.category === 'Grading'
         ? 'urgent'
         : input.category === 'Project'
         ? 'cabin'
         : 'faq_candidate';
 
-    // Focus Mode: auto-reply with matching FAQ if faculty has Focus Mode active
     const faqMatch = fac?.focusMode
       ? findDeflectionMatches(`${input.title} ${input.description}`, state.doubts, input.courseId).find(
           (m) => m.doubt.isPinnedFaq && Boolean(m.doubt.answer)
         )
       : undefined;
 
+    const createdAt = new Date().toISOString();
+    const cleanTitle = input.title.trim();
+    const cleanDesc = input.description.trim() || cleanTitle;
+    const cleanTopic = input.lectureTopic.trim() || 'General Course Topic';
+
     setState((prev) => ({
       ...prev,
       deflectedCount: faqMatch ? prev.deflectedCount + 1 : prev.deflectedCount,
       doubts: [
         {
-          id,
-          ticketCode,
+          id: optimisticId,
+          ticketCode: optimisticTicketCode,
           courseId: input.courseId,
           category: input.category,
-          lectureTopic: input.lectureTopic.trim() || 'General Course Topic',
-          title: input.title.trim(),
-          description: input.description.trim(),
+          lectureTopic: cleanTopic,
+          title: cleanTitle,
+          description: cleanDesc,
           authorName: prev.studentName,
-          createdAt: new Date().toISOString(),
+          studentId: auth.user?.id || 'stu-aarav',
+          createdAt,
           upvotes: 1,
           upvotedByCurrentStudent: true,
           status: faqMatch ? 'resolved' : 'open',
           isPinnedFaq: false,
           triageBucket: autoBucket,
+          priority,
+          delivery_status: 'sent',
           ...(faqMatch
             ? {
                 answer: `Auto-reply (Focus mode): ${faqMatch.doubt.answer}`,
                 answeredBy: `${fac?.name ?? 'Faculty'} · Auto-FAQ`,
-                answeredAt: new Date().toISOString(),
+                answeredAt: createdAt,
                 resolutionNote: `Auto-replied via ${faqMatch.doubt.ticketCode} during Focus mode.`,
                 autoResolvedByFaqId: faqMatch.doubt.id,
               }
@@ -209,21 +738,111 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     }));
 
+    if (config.notify.studentDeliveryStatus) {
+      setLastSubmittedTracker({
+        doubtId: optimisticId,
+        ticketCode: optimisticTicketCode,
+        title: cleanTitle,
+        courseCode: course?.code ?? 'Course',
+        facultyName: fac?.name ?? 'Faculty',
+        status: 'sent',
+        createdAt,
+      });
+    }
+
     if (faqMatch) {
       showToast(
-        `${ticketCode} auto-replied via FAQ`,
+        `${optimisticTicketCode} auto-replied via FAQ`,
         `Faculty Focus mode active — matched ${faqMatch.doubt.ticketCode}.`,
         'emerald'
       );
     } else {
       showToast(
-        `Ticket ${ticketCode} submitted`,
-        'Auto-triaged to course board and faculty queue.',
+        `Ticket ${optimisticTicketCode} submitted`,
+        'Sent. Faculty notified in real time.',
         'violet'
       );
     }
     emitOnboardingAction('student_ask_doubt');
-    return ticketCode;
+
+    // Sync to backend SSE server so faculty receives real-time gold notification
+    if (config.notify.realtimeSSE) {
+      const sendToServer = async () => {
+        try {
+          let token = tokenRef.current;
+          if (!token) {
+            token = await fetchSessionToken({
+              userId: auth.user?.id || 'stu-aarav',
+              name: state.studentName,
+              role: state.role,
+            });
+            tokenRef.current = token;
+          }
+
+          const res = await createServerDoubt(
+            token,
+            {
+              courseId: input.courseId,
+              category: input.category,
+              lectureTopic: cleanTopic,
+              title: cleanTitle,
+              description: cleanDesc,
+              studentName: state.studentName,
+              priority,
+              ...(faqMatch
+                ? {
+                    autoResolved: true,
+                    autoReplyAnswer: `Auto-reply (Focus mode): ${faqMatch.doubt.answer}`,
+                    resolutionNote: `Auto-replied via ${faqMatch.doubt.ticketCode} during Focus mode.`,
+                  }
+                : {}),
+            },
+            idempotencyKey
+          );
+
+          // Reconcile optimistic doubt ID / ticketCode / delivery status with server
+          const resolvedStatus = maxDeliveryStatus(
+            res.deliveryStatus,
+            pendingStatusMapRef.current.get(res.doubt.id)
+          );
+          setState((prev) => ({
+            ...prev,
+            doubts: prev.doubts.map((d) =>
+              d.id === optimisticId
+                ? {
+                    ...d,
+                    ...res.doubt,
+                    delivery_status: maxDeliveryStatus(d.delivery_status, resolvedStatus),
+                  }
+                : d
+            ),
+          }));
+
+          setLastSubmittedTracker((prev) => {
+            if (!prev || prev.doubtId !== optimisticId) return prev;
+            return {
+              ...prev,
+              doubtId: res.doubt.id,
+              ticketCode: res.doubt.ticketCode,
+              status: maxDeliveryStatus(prev.status, resolvedStatus),
+            };
+          });
+        } catch {
+          // Offline graceful degradation — local doubt stays intact
+        }
+      };
+
+      void sendToServer();
+    }
+
+    return optimisticTicketCode;
+  };
+
+  const syncDoubtPatchToServer = (doubtId: string, patch: Partial<DoubtItem>) => {
+    const token = tokenRef.current;
+    if (!token || !config.notify.realtimeSSE || state.role !== 'faculty') return;
+    if (!doubtId.startsWith('dbt-live-')) return;
+    void patchServerDoubt(token, doubtId, patch).catch(() => {});
   };
 
   const answerAndPinDoubt = (doubtId: string, answer: string) => {
@@ -233,7 +852,6 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetDoubt = state.doubts.find((d) => d.id === doubtId);
     if (!targetDoubt) return;
 
-    // Identify similar open doubts in the same course so they auto-resolve & notify
     const similarMatches = findDeflectionMatches(
       `${targetDoubt.title} ${targetDoubt.lectureTopic}`,
       state.doubts.filter((d) => d.id !== doubtId && d.status === 'open' && d.courseId === targetDoubt.courseId),
@@ -243,36 +861,45 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const totalAutoResolved =
       similarIds.size + Math.max(0, (targetDoubt.clusterCount ?? 1) - 1);
 
-    setState((prev) => {
-      const fac = prev.faculty.find((f) => f.courseId === targetDoubt.courseId) ?? prev.faculty[0];
-      return {
-        ...prev,
-        deflectedCount: prev.deflectedCount + Math.max(1, totalAutoResolved),
-        doubts: prev.doubts.map((d) => {
-          if (d.id === doubtId) {
-            return {
-              ...d,
-              status: 'pinned_faq',
-              isPinnedFaq: true,
-              answer: trimmed,
-              answeredBy: fac.name,
-              answeredAt: new Date().toISOString(),
-            };
-          }
-          if (similarIds.has(d.id)) {
-            return {
-              ...d,
-              status: 'resolved',
-              answer: trimmed,
-              answeredBy: `${fac.name} · Auto-FAQ`,
-              answeredAt: new Date().toISOString(),
-              autoResolvedByFaqId: doubtId,
-              resolutionNote: `Auto-resolved & notified via ${targetDoubt.ticketCode} FAQ.`,
-            };
-          }
-          return d;
-        }),
-      };
+    const fac = state.faculty.find((f) => f.courseId === targetDoubt.courseId) ?? state.faculty[0];
+    const nowIso = new Date().toISOString();
+
+    setState((prev) => ({
+      ...prev,
+      deflectedCount: prev.deflectedCount + Math.max(1, totalAutoResolved),
+      doubts: prev.doubts.map((d) => {
+        if (d.id === doubtId) {
+          return {
+            ...d,
+            status: 'pinned_faq',
+            isPinnedFaq: true,
+            answer: trimmed,
+            answeredBy: fac.name,
+            answeredAt: nowIso,
+          };
+        }
+        if (similarIds.has(d.id)) {
+          return {
+            ...d,
+            status: 'resolved',
+            answer: trimmed,
+            answeredBy: `${fac.name} · Auto-FAQ`,
+            answeredAt: nowIso,
+            autoResolvedByFaqId: doubtId,
+            resolutionNote: `Auto-resolved & notified via ${targetDoubt.ticketCode} FAQ.`,
+          };
+        }
+        return d;
+      }),
+    }));
+
+    void acknowledgeDoubtNotifications(doubtId);
+    syncDoubtPatchToServer(doubtId, {
+      status: 'pinned_faq',
+      isPinnedFaq: true,
+      answer: trimmed,
+      answeredBy: fac.name,
+      answeredAt: nowIso,
     });
 
     emitOnboardingAction('faculty_convert_faq');
@@ -290,9 +917,13 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       doubts: prev.doubts.map((d) => (d.id === doubtId ? { ...d, triageBucket: bucket } : d)),
     }));
+    syncDoubtPatchToServer(doubtId, { triageBucket: bucket });
   };
 
   const convertDoubtToCabin = (doubtId: string, cabinNote?: string, suggestedSlotId?: string) => {
+    const note =
+      cabinNote?.trim() ||
+      'Best walked through in person — please book a 15-minute cabin slot with this ticket code.';
     setState((prev) => ({
       ...prev,
       doubts: prev.doubts.map((d) =>
@@ -300,18 +931,22 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? {
               ...d,
               status: 'cabin_invited',
-              cabinNote:
-                cabinNote?.trim() ||
-                'Best walked through in person — please book a 15-minute cabin slot with this ticket code.',
+              cabinNote: note,
               suggestedSlotId,
             }
           : d
       ),
     }));
+    void acknowledgeDoubtNotifications(doubtId);
+    syncDoubtPatchToServer(doubtId, {
+      status: 'cabin_invited',
+      cabinNote: note,
+    });
     showToast('Converted to Cabin-Hour invitation', 'Student notified to claim a 15-min cabin slot.', 'amber');
   };
 
   const resolveDoubt = (doubtId: string, resolutionNote?: string) => {
+    const note = resolutionNote?.trim() || 'Marked resolved by course instructor.';
     setState((prev) => ({
       ...prev,
       doubts: prev.doubts.map((d) =>
@@ -319,11 +954,16 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? {
               ...d,
               status: 'resolved',
-              resolutionNote: resolutionNote?.trim() || 'Marked resolved by course instructor.',
+              resolutionNote: note,
             }
           : d
       ),
     }));
+    void acknowledgeDoubtNotifications(doubtId);
+    syncDoubtPatchToServer(doubtId, {
+      status: 'resolved',
+      resolutionNote: note,
+    });
     showToast('Doubt marked resolved', 'All caught up in active triage.', 'emerald');
   };
 
@@ -819,9 +1459,24 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resetDemo = () => {
     const fresh = resetACSState();
-    setState(fresh);
+    setState((prev) => ({ ...fresh, role: prev.role, activeFacultyId: prev.activeFacultyId }));
+    setNotifications([]);
+    setActiveGoldToast(null);
+    setLastSubmittedTracker(null);
+    seenNotifIdsRef.current.clear();
+    if (config.notify.realtimeSSE) {
+      void resetServerDemo().catch(() => {});
+    }
     showToast('Demo state restored', 'All courses, doubts, cabin slots, and CR digests reset.', 'violet');
   };
+
+  const unreadNotificationCount = useMemo(
+    () =>
+      notifications.filter(
+        (n) => n.recipient_faculty_id === state.activeFacultyId && n.read_at === null
+      ).length,
+    [notifications, state.activeFacultyId]
+  );
 
   const value = useMemo<ACSContextValue>(
     () => ({
@@ -857,8 +1512,39 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       replyToCRDigest,
       sendFacultyThanks,
       resetDemo,
+
+      realtimeStatus,
+      notifications,
+      unreadNotificationCount,
+      activeGoldToast,
+      dismissGoldToast,
+      bellRingTrigger,
+      latestArrivedDoubtId,
+      clearLatestArrivedDoubtId,
+      soundChimeEnabled,
+      setSoundChimeEnabled: setSoundChimeEnabledState,
+      liveDemoMode,
+      setLiveDemoMode: setLiveDemoModeState,
+      lastSubmittedTracker,
+      clearLastSubmittedTracker,
+      markNotificationRead,
+      markAllNotificationsRead,
+      acknowledgeNotification,
+      acknowledgeDoubtNotifications,
     }),
-    [state, toast]
+    [
+      state,
+      toast,
+      realtimeStatus,
+      notifications,
+      unreadNotificationCount,
+      activeGoldToast,
+      bellRingTrigger,
+      latestArrivedDoubtId,
+      soundChimeEnabled,
+      liveDemoMode,
+      lastSubmittedTracker,
+    ]
   );
 
   return <ACSContext.Provider value={value}>{children}</ACSContext.Provider>;

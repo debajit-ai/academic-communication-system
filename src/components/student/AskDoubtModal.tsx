@@ -5,14 +5,18 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCheck,
   CheckCircle2,
+  Eye,
   Pin,
   Send,
   Sparkles,
+  Zap,
 } from 'lucide-react';
+import { config } from '../../config/acsConfig';
 import { useACS } from '../../context/ACSContext';
 import { tokens } from '../../design-system/tokens';
-import { DoubtCategory } from '../../types/acs';
+import { DoubtCategory, DoubtDeliveryStatus } from '../../types/acs';
 import { findDeflectionMatches } from '../../utils/deflection';
 import { Badge, Button, Modal } from '../primitives';
 import { CourseBadge } from '../ui/Badge';
@@ -42,7 +46,7 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
   onClose,
   prefill,
 }) => {
-  const { state, createDoubt, recordDeflection, toggleUpvote } = useACS();
+  const { state, createDoubt, recordDeflection, toggleUpvote, lastSubmittedTracker } = useACS();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [courseId, setCourseId] = useState<string>(state.courses[0]?.id ?? 'cs301');
@@ -50,9 +54,12 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<DoubtCategory>('Academic Doubt');
   const [lectureTopic, setLectureTopic] = useState('');
+  const [urgentPriority, setUrgentPriority] = useState(false);
+  const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    setSubmittedTicket(null);
     if (prefill?.courseId) setCourseId(prefill.courseId);
     if (prefill?.title) {
       setTitle(prefill.title);
@@ -80,6 +87,8 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
     setDescription('');
     setLectureTopic('');
     setCategory('Academic Doubt');
+    setUrgentPriority(false);
+    setSubmittedTicket(null);
     onClose();
   };
 
@@ -106,24 +115,97 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmitFinal) return;
-    createDoubt({
+    const ticket = createDoubt({
       courseId,
       category,
       lectureTopic: lectureTopic.trim() || selectedCourse.topics[0],
       title,
       description: description.trim() || title.trim(),
+      priority: urgentPriority || category === 'Grading' ? 'urgent' : 'normal',
     });
-    resetAndClose();
+    if (config.notify.studentDeliveryStatus) {
+      setSubmittedTicket(ticket);
+    } else {
+      resetAndClose();
+    }
   };
+
+  const deliveryStatus: DoubtDeliveryStatus = lastSubmittedTracker?.status ?? 'sent';
+  const deliveryIndex =
+    deliveryStatus === 'seen' ? 2 : deliveryStatus === 'delivered' ? 1 : 0;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={resetAndClose}
-      title="Ask a Doubt"
-      description="3 quick steps with instant FAQ deflection."
+      title={submittedTicket ? 'Sent. Faculty notified' : 'Ask a Doubt'}
+      description={
+        submittedTicket
+          ? 'Live delivery tracking directly from the faculty channel.'
+          : '3 quick steps with instant FAQ deflection.'
+      }
       size="lg"
     >
+      {submittedTicket ? (
+        <div className="space-y-6">
+          <div
+            style={{ borderRadius: tokens.radii.md }}
+            className="border border-emerald-500/35 bg-emerald-500/[0.08] p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                <span className="font-display text-base font-semibold text-[var(--ws-text)]">
+                  Sent. Faculty notified
+                </span>
+              </div>
+              <Badge variant="violet" mono>
+                {lastSubmittedTracker?.ticketCode ?? submittedTicket}
+              </Badge>
+            </div>
+            <p className="mt-2 text-xs text-[var(--ws-text-secondary)]">
+              Routed to{' '}
+              <span className="font-semibold text-[var(--ws-text)]">
+                {lastSubmittedTracker?.facultyName ?? 'Course Faculty'}
+              </span>{' '}
+              ({lastSubmittedTracker?.courseCode ?? selectedCourse.code})
+            </p>
+
+            {/* Live 3-step Delivery Stepper: Sent -> Delivered -> Seen by faculty */}
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              {[
+                { key: 'sent', label: 'Sent', icon: Send },
+                { key: 'delivered', label: 'Delivered', icon: CheckCheck },
+                { key: 'seen', label: 'Seen by faculty', icon: Eye },
+              ].map((item, idx) => {
+                const reached = deliveryIndex >= idx;
+                const isSeenStep = idx === 2 && reached;
+                const Icon = item.icon;
+                return (
+                  <div
+                    key={item.key}
+                    style={{ borderRadius: tokens.radii.sm }}
+                    className={`flex flex-col items-center gap-1.5 border px-2 py-3 text-center transition-all duration-300 ${
+                      isSeenStep
+                        ? 'border-[var(--acs-gold-border)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)] shadow-[0_0_18px_var(--acs-gold-glow)]'
+                        : reached
+                        ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-400'
+                        : 'border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-muted)]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span className="text-[11px] font-semibold">{item.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <Button onClick={resetAndClose}>Done</Button>
+          </div>
+        </div>
+      ) : (
       <div className="space-y-6">
         {/* 3-Step Indicator */}
         <div className="flex items-center gap-2">
@@ -475,6 +557,20 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between border-t border-[var(--ws-border)] pt-4">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[var(--ws-text-secondary)]">
+                  <input
+                    type="checkbox"
+                    checked={urgentPriority || category === 'Grading'}
+                    disabled={category === 'Grading'}
+                    onChange={(e) => setUrgentPriority(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#F5B700]"
+                  />
+                  <Zap className="h-3.5 w-3.5 text-[#F5B700]" />
+                  <span>Mark as urgent for faculty</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-[var(--ws-border)] pt-4">
                 <Button
                   type="button"
                   variant="ghost"
@@ -491,6 +587,7 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
           )}
         </AnimatePresence>
       </div>
+      )}
     </Modal>
   );
 };

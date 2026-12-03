@@ -1,6 +1,8 @@
 import React from 'react';
-import { HelpCircle, Layers, Moon, Search, Sun } from 'lucide-react';
+import { HelpCircle, Layers, Moon, Presentation, Search, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { config } from '../../config/acsConfig';
+import { useACS } from '../../context/ACSContext';
 import { useOnboarding } from '../../context/OnboardingContext';
 import { useTheme } from '../../context/ThemeContext';
 import { tokens } from '../../design-system/tokens';
@@ -16,8 +18,26 @@ export const TopBar: React.FC<TopBarProps> = ({
   sectionTitle,
   onOpenCommandPalette,
 }) => {
+  const { state, realtimeStatus, liveDemoMode, setLiveDemoMode } = useACS();
   const { theme, toggleTheme } = useTheme();
   const { openHelp } = useOnboarding();
+
+  const isFaculty = state.role === 'faculty';
+  const statusLabel =
+    realtimeStatus === 'connected'
+      ? 'Live'
+      : realtimeStatus === 'reconnecting'
+      ? 'Reconnecting'
+      : realtimeStatus === 'offline'
+      ? 'Offline'
+      : null;
+
+  const statusDotClass =
+    realtimeStatus === 'connected'
+      ? 'bg-emerald-400'
+      : realtimeStatus === 'reconnecting'
+      ? 'animate-pulse bg-[#FFD54A]'
+      : 'bg-red-400';
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--ws-border)] bg-[var(--ws-bg)]/85 px-4 backdrop-blur-xl sm:px-6">
@@ -33,6 +53,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         <span className="font-display text-sm font-semibold tracking-tight text-[var(--ws-text)]">
           {sectionTitle}
         </span>
+
+        {/* Faculty Live / Reconnecting Realtime Indicator */}
+        {isFaculty && config.notify.realtimeSSE && statusLabel && (
+          <span
+            role="status"
+            aria-label={`Realtime stream status: ${statusLabel}`}
+            title={`Realtime notification stream: ${statusLabel}`}
+            style={{ borderRadius: tokens.radii.pill }}
+            className="inline-flex items-center gap-1.5 border border-[var(--ws-border)] bg-[var(--ws-surface)] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[var(--ws-text-secondary)]"
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
+            <span>{statusLabel}</span>
+          </span>
+        )}
       </div>
 
       {/* Global Search -> Command Palette */}
@@ -55,6 +89,24 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Right Utilities */}
       <div className="flex items-center gap-2">
+        {isFaculty && config.notify.goldToast && (
+          <button
+            type="button"
+            onClick={() => setLiveDemoMode(!liveDemoMode)}
+            aria-pressed={liveDemoMode}
+            title="Live Demo Mode (classroom-size gold alerts)"
+            style={{ borderRadius: tokens.radii.sm }}
+            className={`acs-focus-ring hidden h-8 items-center gap-1.5 border px-2.5 text-[11px] font-medium transition sm:inline-flex ${
+              liveDemoMode
+                ? 'border-[var(--acs-gold-bright,#FFD54A)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)] shadow-[0_0_16px_var(--acs-gold-glow)]'
+                : 'border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-secondary)] hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text)]'
+            }`}
+          >
+            <Presentation className="h-3.5 w-3.5" />
+            <span>Live Demo</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={openHelp}

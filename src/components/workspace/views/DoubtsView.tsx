@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { config } from '../../../config/acsConfig';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { DoubtItem } from '../../../types/acs';
@@ -33,6 +34,7 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
     answerAndPinDoubt,
     convertDoubtToCabin,
     resolveDoubt,
+    acknowledgeDoubtNotifications,
   } = useACS();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -52,9 +54,14 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
   useEffect(() => {
     const paramId = searchParams.get('id');
     const paramTab = searchParams.get('tab');
-    if (paramId) setSelectedDoubtId(paramId);
+    if (paramId) {
+      setSelectedDoubtId(paramId);
+      if (state.role === 'faculty') {
+        void acknowledgeDoubtNotifications(paramId);
+      }
+    }
     if (paramTab === 'faq') setTab('faq');
-  }, [searchParams]);
+  }, [searchParams, state.role, acknowledgeDoubtNotifications]);
 
   const activeFaculty =
     state.faculty.find((f) => f.id === state.activeFacultyId) ?? state.faculty[0];
@@ -105,6 +112,9 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
     setSelectedDoubtId(id);
     setAnswerDraft('');
     setPeerReplyDraft('');
+    if (state.role === 'faculty') {
+      void acknowledgeDoubtNotifications(id);
+    }
   };
 
   const closeDrawer = () => {
@@ -276,6 +286,25 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
                 </button>
 
                 <div className="flex shrink-0 items-center gap-3">
+                  {config.notify.studentDeliveryStatus &&
+                    state.role !== 'faculty' &&
+                    doubt.delivery_status && (
+                      <span
+                        className={`hidden rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold sm:inline-flex ${
+                          doubt.delivery_status === 'seen'
+                            ? 'border border-[var(--acs-gold-border)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)]'
+                            : doubt.delivery_status === 'delivered'
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : 'bg-[var(--ws-badge-neutral)] text-[var(--ws-text-muted)]'
+                        }`}
+                      >
+                        {doubt.delivery_status === 'seen'
+                          ? 'Seen by faculty'
+                          : doubt.delivery_status === 'delivered'
+                          ? 'Delivered'
+                          : 'Sent'}
+                      </span>
+                    )}
                   {course && <CourseBadge code={course.code} />}
 
                   <motion.button
@@ -332,6 +361,25 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
               <div className="flex items-center gap-2">
                 <CategoryBadge category={selectedDoubt.category} />
                 <DoubtStatusBadge status={selectedDoubt.status} />
+                {config.notify.studentDeliveryStatus &&
+                  state.role !== 'faculty' &&
+                  selectedDoubt.delivery_status && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        selectedDoubt.delivery_status === 'seen'
+                          ? 'border border-[var(--acs-gold-border)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)]'
+                          : selectedDoubt.delivery_status === 'delivered'
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-[var(--ws-badge-neutral)] text-[var(--ws-text-muted)]'
+                      }`}
+                    >
+                      {selectedDoubt.delivery_status === 'seen'
+                        ? 'Seen by faculty'
+                        : selectedDoubt.delivery_status === 'delivered'
+                        ? 'Delivered'
+                        : 'Sent'}
+                    </span>
+                  )}
               </div>
 
               <div className="flex items-center gap-2">

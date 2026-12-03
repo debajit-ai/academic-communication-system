@@ -8,6 +8,32 @@ export type CabinStatus = 'In Cabin' | 'Online' | 'Away' | 'Busy';
 
 export type TriageBucket = 'urgent' | 'faq_candidate' | 'cabin';
 
+export type DoubtDeliveryStatus = 'sent' | 'delivered' | 'seen';
+
+export type NotificationPriority = 'normal' | 'urgent';
+
+export type RealtimeConnectionStatus = 'connected' | 'reconnecting' | 'offline' | 'disabled';
+
+export interface NotificationRecord {
+  id: string;
+  recipient_faculty_id: string;
+  doubt_id: string;
+  ticket_code: string;
+  course_id: string;
+  course_code: string;
+  student_id: string;
+  student_name: string;
+  title: string;
+  preview: string;
+  priority: NotificationPriority;
+  category?: DoubtCategory;
+  created_at: string;
+  delivered_at: string | null;
+  read_at: string | null;
+  acknowledged_at: string | null;
+  is_highlighted: boolean;
+}
+
 export type Weekday = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri';
 
 export type SlotStatus = 'available' | 'booked' | 'blocked' | 'completed';
@@ -83,6 +109,7 @@ export interface DoubtItem {
   title: string;
   description: string;
   authorName: string;
+  studentId?: string;
   createdAt: string;
   upvotes: number;
   upvotedByCurrentStudent: boolean;
@@ -100,6 +127,8 @@ export interface DoubtItem {
   autoResolvedByFaqId?: string;
   escalatedToCR?: boolean;
   peerReplies?: PeerReply[];
+  priority?: NotificationPriority;
+  delivery_status?: DoubtDeliveryStatus;
 }
 
 export interface CabinSlot {

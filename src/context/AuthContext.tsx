@@ -3,23 +3,39 @@ import { MOCK_AUTH_USERS } from '../data/mockData';
 import { AuthState, AuthUser } from '../types/acs';
 
 const AUTH_STORAGE_KEY = 'acs_auth_state_v1';
+const TAB_AUTH_STORAGE_KEY = 'acs_tab_auth_state_v1';
 
 const DEFAULT_AUTH_STATE: AuthState = {
   isAuthenticated: false,
   user: null,
 };
 
+function refreshMockUser(user: AuthUser): AuthUser {
+  const matched =
+    MOCK_AUTH_USERS.find((u) => u.id === user.id) ??
+    MOCK_AUTH_USERS.find((u) => u.role === user.role) ??
+    MOCK_AUTH_USERS[0];
+  return user.email ? { ...matched, email: user.email } : matched;
+}
+
 function loadAuthState(): AuthState {
   try {
+    const tabRaw = window.sessionStorage.getItem(TAB_AUTH_STORAGE_KEY);
+    if (tabRaw) {
+      const parsedTab = JSON.parse(tabRaw) as Partial<AuthState>;
+      if (parsedTab && parsedTab.isAuthenticated && parsedTab.user) {
+        return { isAuthenticated: true, user: refreshMockUser(parsedTab.user) };
+      }
+      if (parsedTab && parsedTab.isAuthenticated === false) {
+        return DEFAULT_AUTH_STATE;
+      }
+    }
+
     const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return DEFAULT_AUTH_STATE;
     const parsed = JSON.parse(raw) as Partial<AuthState>;
     if (parsed && parsed.isAuthenticated && parsed.user) {
-      const refreshedUser =
-        MOCK_AUTH_USERS.find((u) => u.id === parsed.user?.id) ??
-        MOCK_AUTH_USERS.find((u) => u.role === parsed.user?.role) ??
-        MOCK_AUTH_USERS[0];
-      return { isAuthenticated: true, user: refreshedUser };
+      return { isAuthenticated: true, user: refreshMockUser(parsed.user) };
     }
     return DEFAULT_AUTH_STATE;
   } catch {
@@ -41,7 +57,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(auth));
+      const serialized = JSON.stringify(auth);
+      window.sessionStorage.setItem(TAB_AUTH_STORAGE_KEY, serialized);
+      window.localStorage.setItem(AUTH_STORAGE_KEY, serialized);
     } catch {
       // Ignore storage quota errors
     }

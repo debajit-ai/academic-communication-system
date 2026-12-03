@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowBigUp,
   CalendarClock,
+  Check,
   CheckCircle2,
   Clock,
   GripVertical,
@@ -12,9 +13,13 @@ import {
   Plus,
   Send,
   Sparkles,
+  Zap,
 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { config } from '../../../config/acsConfig';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
+import { usePrefersReducedMotion } from '../../../hooks/usePrefersReducedMotion';
 import {
   CabinStatus,
   DoubtItem,
@@ -63,6 +68,10 @@ function classifyDoubt(doubt: DoubtItem): TriageBucket {
 export const FacultyHome: React.FC = () => {
   const {
     state,
+    notifications,
+    latestArrivedDoubtId,
+    clearLatestArrivedDoubtId,
+    acknowledgeDoubtNotifications,
     updateFacultyStatus,
     toggleFacultyFocusMode,
     moveDoubtBucket,
@@ -72,6 +81,8 @@ export const FacultyHome: React.FC = () => {
     addCabinSlot,
     updateFacultySlotCap,
   } = useACS();
+  const reducedMotion = usePrefersReducedMotion();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const activeFaculty =
     state.faculty.find((f) => f.id === state.activeFacultyId) ?? state.faculty[0];
@@ -81,6 +92,7 @@ export const FacultyHome: React.FC = () => {
   const [dragOverCol, setDragOverCol] = useState<TriageBucket | null>(null);
   const [answeringDoubt, setAnsweringDoubt] = useState<DoubtItem | null>(null);
   const [answerDraft, setAnswerDraft] = useState('');
+  const cardElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   // Quick weekly slot builder state
   const [slotDay, setSlotDay] = useState<Weekday>('Wed');
@@ -111,6 +123,48 @@ export const FacultyHome: React.FC = () => {
     };
   }, [openDoubts]);
 
+  // Highlighted notifications map by doubt_id
+  const highlightedByDoubtId = useMemo(() => {
+    const map = new Map<string, (typeof notifications)[number]>();
+    if (!config.notify.goldHighlight || !config.notify.triageGoldCard) return map;
+    for (const n of notifications) {
+      if (n.recipient_faculty_id === activeFaculty.id && n.is_highlighted) {
+        map.set(n.doubt_id, n);
+      }
+    }
+    return map;
+  }, [notifications, activeFaculty.id]);
+
+  // Auto-scroll newly arrived doubt card into view
+  useEffect(() => {
+    if (!latestArrivedDoubtId) return;
+    const targetEl = cardElementRefs.current[latestArrivedDoubtId];
+    if (targetEl) {
+      targetEl.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
+      setFocusedDoubtId(latestArrivedDoubtId);
+      clearLatestArrivedDoubtId();
+    }
+  }, [latestArrivedDoubtId, orderedBoardDoubts.flat, reducedMotion, clearLatestArrivedDoubtId]);
+
+  // Open Reply Drawer directly when routed via Gold Toast "Reply" button
+  useEffect(() => {
+    const replyId = searchParams.get('replyDoubtId');
+    if (!replyId) return;
+    const target = state.doubts.find((d) => d.id === replyId);
+    if (target) {
+      setAnsweringDoubt(target);
+      setAnswerDraft(target.suggestedAnswer ?? '');
+      setFocusedDoubtId(target.id);
+      void acknowledgeDoubtNotifications(target.id);
+      const next = new URLSearchParams(searchParams);
+      next.delete('replyDoubtId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, state.doubts, setSearchParams, acknowledgeDoubtNotifications]);
+
   // Keep focused card valid
   useEffect(() => {
     if (orderedBoardDoubts.flat.length === 0) {
@@ -123,6 +177,7 @@ export const FacultyHome: React.FC = () => {
   }, [orderedBoardDoubts.flat, focusedDoubtId]);
 
   const handleOpenAnswerDrawer = (doubt: DoubtItem) => {
+    void acknowledgeDoubtNotifications(doubt.id);
     setAnsweringDoubt(doubt);
     setAnswerDraft(doubt.suggestedAnswer ?? '');
   };
@@ -370,22 +425,67 @@ export const FacultyHome: React.FC = () => {
                     {colItems.map((doubt) => {
                       const isFocused = focusedDoubtId === doubt.id;
                       const isCluster = (doubt.clusterCount ?? 1) > 1;
+                      const goldNotif = highlightedByDoubtId.get(doubt.id);
+                      const isGoldHighlighted = Boolean(goldNotif);
+                      const isGoldUrgent =
+                        isGoldHighlighted &&
+                        (goldNotif?.priority === 'urgent' ||
+                          doubt.priority === 'urgent' ||
+                          doubt.category === 'Grading');
 
                       return (
                         <div
                           key={doubt.id}
+                          ref={(el) => {
+                            cardElementRefs.current[doubt.id] = el;
+                          }}
                           draggable
                           onDragStart={(e) => {
                             e.dataTransfer.setData('text/plain', doubt.id);
                           }}
-                          onClick={() => setFocusedDoubtId(doubt.id)}
+                          onClick={() => {
+                            setFocusedDoubtId(doubt.id);
+                            if (isGoldHighlighted) {
+                              void acknowledgeDoubtNotifications(doubt.id);
+                            }
+                          }}
                           style={{ borderRadius: tokens.radii.md }}
-                          className={`cursor-pointer border p-4 transition duration-200 ${
-                            isFocused
+                          className={`relative cursor-pointer border p-4 transition duration-200 ${
+                            isGoldHighlighted
+                              ? isGoldUrgent
+                                ? 'acs-gold-urgent-pulse border-[#FFD54A] bg-[var(--acs-gold-surface-strong)]'
+                                : 'acs-gold-card-pulse border-[#FFD54A]/85 bg-[var(--acs-gold-surface)]'
+                              : isFocused
                               ? 'border-[#8B5CF6] bg-[#8B5CF6]/[0.08] shadow-[0_0_0_1px_rgba(139,92,246,0.35)]'
                               : 'border-[var(--ws-border)] bg-[var(--ws-subtle)] hover:border-[var(--ws-border-strong)]'
                           }`}
                         >
+                          {isGoldHighlighted && (
+                            <div className="mb-2.5 flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#FFD54A] via-[#F5B700] to-[#FFB300] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#171204] shadow-[0_0_14px_rgba(255,213,74,0.55)]">
+                                {isGoldUrgent ? (
+                                  <Zap className="h-2.5 w-2.5" />
+                                ) : (
+                                  <Sparkles className="h-2.5 w-2.5" />
+                                )}
+                                NEW{isGoldUrgent ? ' · URGENT' : ''}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void acknowledgeDoubtNotifications(doubt.id);
+                                }}
+                                title="Acknowledge and stop gold highlight"
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--acs-gold-border)] bg-[var(--ws-surface)]/80 px-2 py-0.5 text-[10px] font-semibold text-[var(--acs-gold-text)] transition hover:bg-[#FFD54A] hover:text-[#171204]"
+                              >
+                                <Check className="h-2.5 w-2.5" />
+                                Acknowledge
+                              </button>
+                            </div>
+                          )}
+
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                               <GripVertical className="h-3.5 w-3.5 text-[var(--ws-text-muted)]" />
@@ -410,6 +510,11 @@ export const FacultyHome: React.FC = () => {
                           <p className="mt-2 text-sm font-medium leading-snug text-[var(--ws-text)]">
                             {doubt.title}
                           </p>
+                          {isGoldHighlighted && (
+                            <p className="mt-1 text-[11px] font-medium text-[var(--acs-gold-text)]">
+                              From {doubt.authorName}
+                            </p>
+                          )}
 
                           {/* Big Touch-Target One-Click Actions */}
                           <div className="mt-4 flex flex-wrap gap-2">

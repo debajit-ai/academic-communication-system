@@ -4,6 +4,7 @@ import { Clock, Inbox, Sparkles, TrendingDown } from 'lucide-react';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
 import { emitOnboardingAction } from '../../../utils/onboarding';
+import { TiltCard3D } from '../../primitives';
 
 const ADOPTION_TREND = [
   { week: 'W1', before: 142, after: 118 },
@@ -107,7 +108,10 @@ export const ImpactView: React.FC = () => {
 
       {/* 3 Primary Evidence KPIs */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div
+        <TiltCard3D
+          maxTiltDeg={3}
+          liftPx={2}
+          glowAccent="violet"
           style={{ borderRadius: tokens.radii.lg }}
           className="border border-[var(--ws-border)] bg-[var(--ws-surface)] p-6"
         >
@@ -121,9 +125,12 @@ export const ImpactView: React.FC = () => {
           <p className="mt-1 text-xs text-[var(--ws-accent-text)]">
             {stats.deflectionRate}% resolved prior to ticketing
           </p>
-        </div>
+        </TiltCard3D>
 
-        <div
+        <TiltCard3D
+          maxTiltDeg={3}
+          liftPx={2}
+          glowAccent="violet"
           style={{ borderRadius: tokens.radii.lg }}
           className="border border-[var(--ws-border)] bg-[var(--ws-surface)] p-6"
         >
@@ -142,9 +149,12 @@ export const ImpactView: React.FC = () => {
           <p className="mt-1 text-xs text-[var(--ws-success-text)]">
             -{Math.round(((stats.avgBeforeHrs - stats.avgAfterHrs) / stats.avgBeforeHrs) * 100)}% faster turnaround
           </p>
-        </div>
+        </TiltCard3D>
 
-        <div
+        <TiltCard3D
+          maxTiltDeg={3}
+          liftPx={2}
+          glowAccent="violet"
           style={{ borderRadius: tokens.radii.lg }}
           className="border border-[var(--ws-border)] bg-[var(--ws-surface)] p-6"
         >
@@ -163,7 +173,7 @@ export const ImpactView: React.FC = () => {
           <p className="mt-1 text-xs text-[var(--ws-success-text)]">
             Unstructured emails & DMs eliminated
           </p>
-        </div>
+        </TiltCard3D>
       </div>
 
       {/* Before vs After Breakdown & Trend */}

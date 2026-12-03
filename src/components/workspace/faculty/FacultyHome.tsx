@@ -29,7 +29,7 @@ import {
 import { addMinutesToTime } from '../../../utils/format';
 import { GettingStartedChecklist } from '../../onboarding/GettingStartedChecklist';
 import { TipDot } from '../../onboarding/TipDot';
-import { Button, Drawer, Tabs, TabOption } from '../../primitives';
+import { Button, Drawer, Tabs, TabOption, TiltCard3D } from '../../primitives';
 import { CategoryBadge } from '../../ui/Badge';
 import { LoadSparkline } from './LoadSparkline';
 
@@ -434,11 +434,14 @@ export const FacultyHome: React.FC = () => {
                           doubt.category === 'Grading');
 
                       return (
-                        <div
+                        <TiltCard3D
                           key={doubt.id}
-                          ref={(el) => {
+                          cardRef={(el) => {
                             cardElementRefs.current[doubt.id] = el;
                           }}
+                          maxTiltDeg={2.8}
+                          liftPx={2}
+                          glowAccent={isGoldHighlighted ? 'gold' : 'violet'}
                           draggable
                           onDragStart={(e) => {
                             e.dataTransfer.setData('text/plain', doubt.id);
@@ -569,7 +572,7 @@ export const FacultyHome: React.FC = () => {
                               </Button>
                             )}
                           </div>
-                        </div>
+                        </TiltCard3D>
                       );
                     })}
                   </div>

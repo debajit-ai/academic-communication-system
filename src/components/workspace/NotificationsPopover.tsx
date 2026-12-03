@@ -168,7 +168,7 @@ export const NotificationsPopover: React.FC = () => {
         }
         aria-expanded={open}
         style={{ borderRadius: tokens.radii.sm }}
-        className={`acs-focus-ring relative flex h-8 w-8 items-center justify-center border transition ${
+        className={`acs-focus-ring group relative flex h-8 w-8 items-center justify-center border transition ${
           hasGoldUnread
             ? 'border-[var(--acs-gold-border)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)] shadow-[0_0_16px_var(--acs-gold-glow)]'
             : 'border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-secondary)] hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text)]'

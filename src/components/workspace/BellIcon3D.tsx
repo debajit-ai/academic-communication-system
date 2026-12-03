@@ -48,7 +48,7 @@ export const BellIcon3D: React.FC<BellIcon3DProps> = ({
       )}
 
       <span
-        className={`relative inline-flex items-center justify-center transition-transform duration-200 ${
+        className={`relative inline-flex items-center justify-center transition-transform duration-200 group-hover:[transform:rotateY(18deg)_rotateX(-8deg)] ${
           ringing ? 'acs-bell-ring-3d' : ''
         }`}
         style={{

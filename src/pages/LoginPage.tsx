@@ -15,6 +15,7 @@ import { SplitLine } from '../components/landing/SplitTextReveal';
 import { WebGLFallback } from '../components/landing/WebGLFallback';
 import { PageTransition } from '../components/layout/PageTransition';
 import { Button, Input, Tabs, TabOption } from '../components/primitives';
+import { config } from '../config/acsConfig';
 import { useACS } from '../context/ACSContext';
 import { useAuth } from '../context/AuthContext';
 import { tokens } from '../design-system/tokens';
@@ -214,7 +215,7 @@ export const LoginPage: React.FC = () => {
         />
 
         {/* Lazy-loaded Calm Ordered Thread Field Canvas */}
-        {webglAvailable ? (
+        {webglAvailable && config.fx.login3D ? (
           <Suspense fallback={<WebGLFallback reducedMotion={reducedMotion} />}>
             <CalmNetworkScene
               reducedMotion={reducedMotion}
@@ -232,7 +233,7 @@ export const LoginPage: React.FC = () => {
           aria-hidden="true"
           style={{
             background:
-              'linear-gradient(to right, rgba(5, 5, 8, 0.96) 0%, rgba(5, 5, 8, 0.90) 48%, rgba(5, 5, 8, 0.25) 78%, rgba(5, 5, 8, 0.85) 100%)',
+              'linear-gradient(to right, rgba(5, 5, 8, 0.94) 0%, rgba(5, 5, 8, 0.72) 44%, rgba(5, 5, 8, 0.08) 72%, rgba(5, 5, 8, 0.42) 100%)',
           }}
           className="pointer-events-none absolute inset-0 z-[2] hidden lg:block"
         />

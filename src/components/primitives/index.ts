@@ -9,4 +9,5 @@ export { Input, type InputProps } from './Input';
 export { Modal, type ModalProps } from './Modal';
 export { Skeleton, type SkeletonProps } from './Skeleton';
 export { Tabs, type TabOption, type TabsProps } from './Tabs';
+export { TiltCard3D, type TiltCard3DProps } from './TiltCard3D';
 export { ToastPrimitive, type ToastPrimitiveProps } from './Toast';

@@ -20,7 +20,7 @@ import { findDeflectionMatches } from '../../../utils/deflection';
 import { emitOnboardingAction } from '../../../utils/onboarding';
 import { GettingStartedChecklist } from '../../onboarding/GettingStartedChecklist';
 import { TipDot } from '../../onboarding/TipDot';
-import { Avatar, Button, EmptyState } from '../../primitives';
+import { Avatar, Button, EmptyState, TiltCard3D } from '../../primitives';
 import { CourseBadge } from '../../ui/Badge';
 import { CRHome } from '../cr/CRHome';
 import { FacultyHome } from '../faculty/FacultyHome';
@@ -241,23 +241,30 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
             const dotStatus =
               fac.status === 'Away' || fac.status === 'Busy' ? 'busy' : 'online';
             return (
-              <button
+              <TiltCard3D
                 key={fac.id}
-                type="button"
-                onClick={() => navigate(`/app/book?faculty=${fac.id}`)}
+                maxTiltDeg={3.5}
+                liftPx={2}
+                glowAccent="violet"
                 style={{ borderRadius: tokens.radii.md }}
-                className="acs-focus-ring flex items-center gap-3 border border-[var(--ws-border)] bg-[var(--ws-surface)] py-2 pl-2 pr-4 text-left transition duration-200 hover:border-[#8B5CF6]/50 hover:bg-[var(--ws-hover)]"
               >
-                <Avatar initials={fac.initials} size="sm" status={dotStatus} />
-                <div>
-                  <p className="text-xs font-semibold text-[var(--ws-text)]">
-                    {fac.name}
-                  </p>
-                  <p className="font-mono text-[10px] text-[var(--ws-text-muted)]">
-                    {course?.code} · {fac.cabinNumber} · {fac.status}
-                  </p>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/app/book?faculty=${fac.id}`)}
+                  style={{ borderRadius: tokens.radii.md }}
+                  className="acs-focus-ring relative z-10 flex items-center gap-3 border border-[var(--ws-border)] bg-[var(--ws-surface)] py-2 pl-2 pr-4 text-left transition duration-200 hover:border-[#8B5CF6]/50 hover:bg-[var(--ws-hover)]"
+                >
+                  <Avatar initials={fac.initials} size="sm" status={dotStatus} />
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--ws-text)]">
+                      {fac.name}
+                    </p>
+                    <p className="font-mono text-[10px] text-[var(--ws-text-muted)]">
+                      {course?.code} · {fac.cabinNumber} · {fac.status}
+                    </p>
+                  </div>
+                </button>
+              </TiltCard3D>
             );
           })}
         </div>

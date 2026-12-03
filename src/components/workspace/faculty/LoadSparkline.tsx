@@ -1,5 +1,6 @@
 import React from 'react';
 import { tokens } from '../../../design-system/tokens';
+import { TiltCard3D } from '../../primitives';
 
 interface LoadSparklineProps {
   messagesHandled: number;
@@ -32,7 +33,10 @@ export const LoadSparkline: React.FC<LoadSparklineProps> = ({
   const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${height} L ${points[0].x.toFixed(1)} ${height} Z`;
 
   return (
-    <div
+    <TiltCard3D
+      maxTiltDeg={1.8}
+      liftPx={1.5}
+      glowAccent="violet"
       style={{ borderRadius: tokens.radii.lg }}
       className="flex flex-col justify-between gap-4 border border-[var(--ws-border)] bg-[var(--ws-surface)] p-5 sm:flex-row sm:items-center"
     >
@@ -102,6 +106,6 @@ export const LoadSparkline: React.FC<LoadSparklineProps> = ({
           fill="#C4B5FD"
         />
       </svg>
-    </div>
+    </TiltCard3D>
   );
 };

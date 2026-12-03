@@ -6,9 +6,12 @@ export interface ACSFeatureConfig {
     landingPostProcessing: boolean;
     landingIntroSequence: boolean;
     login3D: boolean;
+    loginParticles: boolean;
+    loginGlassObject: boolean;
     workspaceAmbient3D: boolean;
     cardTilt3D: boolean;
     bell3D: boolean;
+    pageTransition3D: boolean;
   };
   notify: {
     realtimeSSE: boolean;
@@ -30,9 +33,12 @@ export const DEFAULT_ACS_CONFIG: ACSFeatureConfig = {
     landingPostProcessing: true,
     landingIntroSequence: true,
     login3D: true,
+    loginParticles: true,
+    loginGlassObject: true,
     workspaceAmbient3D: true,
     cardTilt3D: true,
     bell3D: true,
+    pageTransition3D: true,
   },
   notify: {
     realtimeSSE: true,

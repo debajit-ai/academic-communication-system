@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { config } from '../../config/acsConfig';
 import { useACS } from '../../context/ACSContext';
 import { OnboardingProvider } from '../../context/OnboardingContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -8,6 +9,7 @@ import { tokens } from '../../design-system/tokens';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { useTabNotificationBadge } from '../../hooks/useTabNotificationBadge';
 import { emitOnboardingAction } from '../../utils/onboarding';
+import { supportsWebGL } from '../../utils/webgl';
 import { RoleView } from '../../types/acs';
 import { Skeleton } from '../primitives';
 import { AskDoubtModal } from '../student/AskDoubtModal';
@@ -25,6 +27,8 @@ import { DoubtsView } from './views/DoubtsView';
 import { AskDoubtPrefill, HomeView } from './views/HomeView';
 import { ImpactView } from './views/ImpactView';
 import { SettingsView } from './views/SettingsView';
+
+const WorkspaceAmbient3D = React.lazy(() => import('./WorkspaceAmbient3D'));
 
 function resolveSection(pathname: string): string {
   const clean = pathname.replace(/\/+$/, '');
@@ -59,6 +63,16 @@ export const WorkspaceShell: React.FC = () => {
   const [askDoubtOpen, setAskDoubtOpen] = useState(false);
   const [askPrefill, setAskPrefill] = useState<AskDoubtPrefill | undefined>(undefined);
   const [routeSkeleton, setRouteSkeleton] = useState(false);
+  const [tabHidden, setTabHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
+  );
+  const webglAvailable = useMemo(() => supportsWebGL(), []);
+
+  useEffect(() => {
+    const onVis = () => setTabHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const section = resolveSection(location.pathname);
   const sectionTitle = SECTION_TITLES[section] ?? 'Home';
@@ -187,15 +201,27 @@ export const WorkspaceShell: React.FC = () => {
     >
       <div
         data-acs-theme={theme}
-        className="flex min-h-screen bg-[var(--ws-bg)] text-[var(--ws-text)] transition-colors duration-200"
+        className="relative flex min-h-screen bg-[var(--ws-bg)] text-[var(--ws-text)] transition-colors duration-200"
       >
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-          onOpenShortcuts={() => setShortcutsOpen(true)}
-        />
+        {webglAvailable && config.fx.workspaceAmbient3D && !reducedMotion && (
+          <Suspense fallback={null}>
+            <WorkspaceAmbient3D
+              theme={theme}
+              reducedMotion={reducedMotion}
+              paused={tabHidden}
+            />
+          </Suspense>
+        )}
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative z-10 flex shrink-0">
+          <Sidebar
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+          />
+        </div>
+
+        <div className="relative z-20 flex min-w-0 flex-1 flex-col">
           <TopBar
             sectionTitle={sectionTitle}
             onOpenCommandPalette={() => {
@@ -208,10 +234,21 @@ export const WorkspaceShell: React.FC = () => {
             <AnimatePresence mode="wait">
               <motion.div
                 key={section}
-                initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
-                transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
+                initial={
+                  reducedMotion || !config.fx.pageTransition3D
+                    ? false
+                    : { opacity: 0, y: 8, scale: 0.992 }
+                }
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={
+                  reducedMotion || !config.fx.pageTransition3D
+                    ? undefined
+                    : { opacity: 0, y: -5, scale: 0.996 }
+                }
+                transition={{
+                  duration: config.fx.pageTransition3D ? 0.24 : tokens.motion.ui.duration,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
               >
                 {renderSection()}
               </motion.div>

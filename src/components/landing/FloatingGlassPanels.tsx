@@ -95,6 +95,13 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
           ? 0
           : Math.sin(elapsed * 1.15 + idx * 1.7) * 5;
 
+        // Gentle orbital sway around the 3D hero centerpiece (fades cleanly into Ordered column)
+        const orbitWeight = reducedMotion ? 0 : 1 - order;
+        const orbitAngle = elapsed * 0.24 + idx * 2.0943951;
+        const orbitX = Math.cos(orbitAngle) * (isMobile ? 6 : 16) * orbitWeight;
+        const orbitY = Math.sin(orbitAngle) * (isMobile ? 5 : 12) * orbitWeight;
+        const orbitZ = Math.sin(orbitAngle * 1.2) * (isMobile ? 8 : 26) * orbitWeight;
+
         const driftX =
           (idx === 0 ? -1 : idx === 1 ? 1 : 0.2) * drift * (isMobile ? 20 : 62);
         const driftY =
@@ -108,9 +115,9 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
           : base.y + (ordered.y - base.y) * order;
         const targetZ = base.z + (ordered.z - base.z) * order;
 
-        const x = stageOffsetX + targetX + driftX;
-        const y = targetY + driftY + bob;
-        const z = targetZ;
+        const x = stageOffsetX + targetX + driftX + orbitX;
+        const y = targetY + driftY + bob + orbitY;
+        const z = targetZ + orbitZ;
 
         // Max 5 degrees cursor parallax weighted by depth
         const paraY = reducedMotion ? 0 : m.x * 5 * base.depthScale;
@@ -120,9 +127,14 @@ export const FloatingGlassPanels: React.FC<FloatingGlassPanelsProps> = ({
         const ry = base.ry * (1 - order) + paraY - 4 * order;
         const rz = base.rz * (1 - order);
 
+        const introFade =
+          reducedMotion || elapsed > 1.25
+            ? 1
+            : Math.min(1, Math.max(0, (elapsed - 0.25 - idx * 0.12) / 0.55));
+
         const isActive = activeIdxRef.current === idx;
         el.style.zIndex = String(isActive ? 40 : 30 - idx * 10);
-        el.style.opacity = String(visibility);
+        el.style.opacity = String(visibility * introFade);
         el.style.pointerEvents = visibility > 0.25 ? 'auto' : 'none';
         el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(
           1

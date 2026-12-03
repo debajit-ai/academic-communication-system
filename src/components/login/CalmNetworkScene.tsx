@@ -95,6 +95,7 @@ const LoginThreadField: React.FC<CalmNetworkSceneProps> = ({
       fragmentShader: THREAD_FRAGMENT_SHADER,
       uniforms: {
         uTime: { value: 0 },
+        uIntro: { value: 1.0 },
         uOrder: { value: 1.0 },
         uPortal: { value: 0.0 },
         uHeroMask: { value: 0.0 },
@@ -103,6 +104,8 @@ const LoginThreadField: React.FC<CalmNetworkSceneProps> = ({
         uOpacityScale: { value: 0.42 },
         uMouse: { value: new THREE.Vector2(0, 0) },
         uResolution: { value: new THREE.Vector2(1024, 720) },
+        uRippleOrigin: { value: new THREE.Vector2(99, 99) },
+        uRippleAge: { value: 99.0 },
       },
       transparent: true,
       depthWrite: false,

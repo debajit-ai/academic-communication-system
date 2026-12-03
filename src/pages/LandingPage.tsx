@@ -18,9 +18,10 @@ import { MagneticButton } from '../components/landing/MagneticButton';
 import { PillarCard3D } from '../components/landing/PillarCard3D';
 import { RolePreviewShowcase } from '../components/landing/RolePreviewShowcase';
 import { SplitLine } from '../components/landing/SplitTextReveal';
-import type { ThreadSceneState } from '../components/landing/ThreadFieldCanvas';
+import type { RippleTrigger, ThreadSceneState } from '../components/landing/ThreadFieldCanvas';
 import { WebGLFallback } from '../components/landing/WebGLFallback';
 import { PageTransition } from '../components/layout/PageTransition';
+import { config } from '../config/acsConfig';
 import { useAuth } from '../context/AuthContext';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { supportsWebGL } from '../utils/webgl';
@@ -52,6 +53,11 @@ export const LandingPage: React.FC = () => {
   const [inViewport, setInViewport] = useState(true);
 
   const webglAvailable = useMemo(() => supportsWebGL(), []);
+  const showLanding3D = webglAvailable && config.fx.landing3D;
+  const introStagger =
+    showLanding3D && config.fx.landingIntroSequence && !reducedMotion ? 0.55 : 0;
+
+  const rippleTriggerRef = useRef<RippleTrigger | null>(null);
 
   const sceneStateRef = useRef<ThreadSceneState>({
     progress: 0,
@@ -96,6 +102,21 @@ export const LandingPage: React.FC = () => {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (reducedMotion || !showLanding3D) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = -(e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      rippleTriggerRef.current = {
+        x: nx * 4.3,
+        y: ny * 2.5,
+        timestamp: performance.now(),
+      };
+    };
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [reducedMotion, showLanding3D]);
 
   // GSAP ScrollTrigger + Lenis camera dolly & thread-field morph (chaos -> order)
   useEffect(() => {
@@ -224,11 +245,12 @@ export const LandingPage: React.FC = () => {
         className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_62%_56%_at_76%_48%,rgba(79,70,229,0.14),rgba(139,92,246,0.06)_42%,transparent_72%)]"
       />
 
-      {/* Layer A: Single-draw-call GPU Silk Thread Field */}
-      {webglAvailable ? (
+      {/* Layer A: Living 3D Communication Network (Particles + Ribbons + Centerpiece) */}
+      {showLanding3D ? (
         <Suspense fallback={<BrandedLoader />}>
           <ThreadFieldCanvas
             sceneStateRef={sceneStateRef}
+            rippleTriggerRef={rippleTriggerRef}
             reducedMotion={reducedMotion}
             isMobile={isMobile}
             paused={tabHidden || !inViewport}
@@ -305,7 +327,7 @@ export const LandingPage: React.FC = () => {
               <motion.div
                 initial={reducedMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55, delay: 0.22, ease: EDITORIAL_EASE }}
+                transition={{ duration: 0.55, delay: 0.22 + introStagger, ease: EDITORIAL_EASE }}
                 className="inline-flex flex-wrap items-center justify-center gap-2.5 lg:justify-start"
               >
                 <span className="rounded-md border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-[#DDD6FE]">
@@ -321,14 +343,14 @@ export const LandingPage: React.FC = () => {
                 className="mt-6 font-hero font-medium tracking-[-0.035em] leading-[1] text-white"
               >
                 <SplitLine
-                  delay={0.06}
+                  delay={0.08 + introStagger}
                   reducedMotion={reducedMotion}
                   className="sm:whitespace-nowrap"
                 >
                   Heard in class.
                 </SplitLine>
                 <SplitLine
-                  delay={0.14}
+                  delay={0.18 + introStagger}
                   reducedMotion={reducedMotion}
                   className="font-editorial italic font-normal tracking-[-0.02em] bg-gradient-to-r from-[#A78BFA] via-[#DDD6FE] to-[#F5F3FF] bg-clip-text text-transparent sm:whitespace-nowrap"
                 >
@@ -339,7 +361,7 @@ export const LandingPage: React.FC = () => {
               <motion.p
                 initial={reducedMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.3, ease: EDITORIAL_EASE }}
+                transition={{ duration: 0.6, delay: 0.34 + introStagger, ease: EDITORIAL_EASE }}
                 className="mx-auto mt-8 max-w-md text-sm leading-relaxed text-zinc-400 [text-wrap:balance] sm:text-base lg:mx-0"
               >
                 Predictable academic communication. No inbox overload.
@@ -348,7 +370,7 @@ export const LandingPage: React.FC = () => {
               <motion.div
                 initial={reducedMotion ? false : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.38, ease: EDITORIAL_EASE }}
+                transition={{ duration: 0.6, delay: 0.44 + introStagger, ease: EDITORIAL_EASE }}
                 className="mt-12 flex flex-wrap items-center justify-center gap-5 lg:justify-start"
               >
                 <MagneticButton

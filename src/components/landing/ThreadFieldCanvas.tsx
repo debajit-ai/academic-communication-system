@@ -10,7 +10,8 @@ import {
 } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import { config } from '../../config/acsConfig';
-import { HeroCenterpiece3D } from './HeroCenterpiece3D';
+import { useHoverCapable } from '../../hooks/useHoverCapable';
+import { type CenterpiecePerfTier, HeroCenterpiece3D } from './HeroCenterpiece3D';
 import { NetworkParticles } from './NetworkParticles';
 import {
   FOCAL_NODE_FS,
@@ -76,25 +77,70 @@ class ThreadWebGLErrorBoundary extends Component<
 const DESKTOP_THREADS = 128;
 const MOBILE_THREADS = 48;
 
+export type WebGLPerfTier = CenterpiecePerfTier;
+
+function detectInitialPerfTier(isMobile: boolean, hoverCapable: boolean): WebGLPerfTier {
+  if (typeof window === 'undefined') return 'medium';
+  if (isMobile || !hoverCapable) return 'low';
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  if (cores <= 4 || (typeof mem === 'number' && mem <= 4)) return 'low';
+  if (cores <= 8) return 'medium';
+  return 'high';
+}
+
+function capTierForRenderer(gl: THREE.WebGLRenderer, currentTier: WebGLPerfTier): WebGLPerfTier {
+  try {
+    const rawCtx = gl.getContext();
+    const debugExt = rawCtx.getExtension('WEBGL_debug_renderer_info');
+    if (!debugExt) return currentTier;
+    const renderer = String(rawCtx.getParameter(debugExt.UNMASKED_RENDERER_WEBGL) || '');
+    if (/swiftshader|llvmpipe|software|microsoft basic/i.test(renderer)) {
+      return currentTier === 'high' ? 'medium' : currentTier;
+    }
+    const isIntegrated = /intel|uhd|iris|hd graphics|mali|adreno/i.test(renderer);
+    const isDiscrete = /nvidia|geforce|rtx|gtx|radeon rx|apple m\d (pro|max|ultra)/i.test(renderer);
+    if (isIntegrated && !isDiscrete && currentTier === 'high') {
+      return 'medium';
+    }
+  } catch {
+    // Ignore restricted WebGL debug extensions
+  }
+  return currentTier;
+}
+
+function getDprForTier(tier: WebGLPerfTier): [number, number] {
+  if (tier === 'high') return [1, 1.5];
+  if (tier === 'medium') return [1, 1.25];
+  return [1, 1];
+}
+
 const PORTAL_GLOW_FS = /* glsl */ `
   uniform float uIntensity;
   varying vec2 vUv;
   void main() {
     float r2 = dot(vUv, vUv);
-    float innerHalo = exp(-r2 * 2.8) * 0.16;
-    float outerHalo = exp(-r2 * 1.1) * 0.09;
-    vec3 col = mix(vec3(0.46, 0.24, 0.92), vec3(0.22, 0.72, 0.92), clamp(r2 * 0.7, 0.0, 1.0));
+    float innerHalo = exp(-r2 * 2.8) * 0.14;
+    float outerHalo = exp(-r2 * 1.1) * 0.08;
+    vec3 col = mix(vec3(0.545, 0.361, 0.965), vec3(0.388, 0.400, 0.945), clamp(r2 * 0.7, 0.0, 1.0));
     float alpha = (innerHalo + outerHalo) * uIntensity;
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
-const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
+interface LivingSceneInternalProps extends ThreadFieldCanvasProps {
+  tier: WebGLPerfTier;
+  hoverCapable: boolean;
+}
+
+const LivingNetworkScene: React.FC<LivingSceneInternalProps> = ({
   sceneStateRef,
   rippleTriggerRef,
   reducedMotion,
   isMobile,
   paused,
+  tier,
+  hoverCapable,
 }) => {
   const { camera, pointer, size } = useThree();
   const threadCount = isMobile ? MOBILE_THREADS : DESKTOP_THREADS;
@@ -191,7 +237,7 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
     []
   );
 
-  const chromaOffset = useMemo(() => new THREE.Vector2(0.00018, 0.00018), []);
+  const chromaOffset = useMemo(() => new THREE.Vector2(0.0001, 0.0001), []);
 
   useEffect(() => {
     return () => {
@@ -240,10 +286,13 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
     camStateRef.current.camZ += (target.camZ - camStateRef.current.camZ) * damp;
     camStateRef.current.camY += (target.camY - camStateRef.current.camY) * damp;
 
-    if (!reducedMotion) {
+    if (!reducedMotion && hoverCapable) {
       const mouseDamp = 1 - Math.exp(-delta * 4.5);
       mouseRef.current.x += (pointer.x - mouseRef.current.x) * mouseDamp;
       mouseRef.current.y += (pointer.y - mouseRef.current.y) * mouseDamp;
+    } else if (!hoverCapable) {
+      mouseRef.current.x = 0;
+      mouseRef.current.y = 0;
     }
 
     const trig = rippleTriggerRef?.current;
@@ -254,8 +303,9 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
       rippleStateRef.current.age += delta;
     }
 
-    const camX = reducedMotion ? 0 : mouseRef.current.x * 0.2 * (1 - portalRef.current * 0.5);
-    const camYOffset = reducedMotion ? 0 : mouseRef.current.y * 0.12 * (1 - portalRef.current * 0.5);
+    const useMouseCam = !reducedMotion && hoverCapable;
+    const camX = useMouseCam ? mouseRef.current.x * 0.2 * (1 - portalRef.current * 0.5) : 0;
+    const camYOffset = useMouseCam ? mouseRef.current.y * 0.12 * (1 - portalRef.current * 0.5) : 0;
     camera.position.set(camX, camStateRef.current.camY + camYOffset, camStateRef.current.camZ);
     camera.lookAt(camX * 0.18, camStateRef.current.camY * 0.35, 0);
 
@@ -288,12 +338,12 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
 
       <AdaptiveDpr pixelated />
 
-      {/* Local procedural studio reflections for crisp glass bevels (zero network requests) */}
+      {/* Local procedural studio reflections for crystal edges & refraction (zero external downloads) */}
       {config.fx.landingCenterpiece && (
         <Environment resolution={128} frames={1}>
           <Lightformer
             form="rect"
-            intensity={2.8}
+            intensity={2.9}
             color="#F5F3FF"
             scale={[8, 2.2, 1]}
             position={[-2.5, 4, 4]}
@@ -301,18 +351,26 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
           />
           <Lightformer
             form="rect"
-            intensity={2.2}
-            color="#A78BFA"
+            intensity={2.3}
+            color="#D8B4FE"
             scale={[6, 3, 1]}
             position={[4, 1, 3]}
             target={[0, 0, 0]}
           />
           <Lightformer
             form="rect"
-            intensity={1.5}
+            intensity={1.6}
             color="#8B5CF6"
             scale={[5, 2, 1]}
             position={[-3, -3, 2]}
+            target={[0, 0, 0]}
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.3}
+            color="#6366F1"
+            scale={[7, 1.8, 1]}
+            position={[0, 3.5, -3.5]}
             target={[0, 0, 0]}
           />
         </Environment>
@@ -321,10 +379,12 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
       {/* Calm Violet/Indigo Flowing Ribbons */}
       <mesh geometry={instancedGeometry} material={shaderMaterial} frustumCulled={false} />
 
-      {/* Sparse Starfield-like Particle Halo (~2,500 desktop / ~900 mobile) */}
+      {/* Sparse Atmospheric Dust Particles (capped <= 1,500 desktop, strictly 3 colors) */}
       {config.fx.landingParticles && (
         <NetworkParticles
           isMobile={isMobile}
+          tier={tier}
+          hoverCapable={hoverCapable}
           reducedMotion={reducedMotion}
           introRef={introRef}
           orderRef={orderRef}
@@ -337,10 +397,12 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
         />
       )}
 
-      {/* Clean Glassy ACS Centerpiece */}
+      {/* Clean Crystal ACS Centerpiece + Refraction + Volumetric Light Beam */}
       {config.fx.landingCenterpiece && (
         <HeroCenterpiece3D
           isMobile={isMobile}
+          tier={tier}
+          hoverCapable={hoverCapable}
           reducedMotion={reducedMotion}
           introRef={introRef}
           orderRef={orderRef}
@@ -364,22 +426,22 @@ const LivingNetworkScene: React.FC<ThreadFieldCanvasProps> = ({
         <planeGeometry args={[1, 1]} />
       </mesh>
 
-      {/* Single stable light Post-Processing pipeline (never remounted at runtime) */}
-      {config.fx.landingPostProcessing && !reducedMotion && (
+      {/* Restrained Post-Processing (skipped on low tier & reduced-motion) */}
+      {config.fx.landingPostProcessing && !reducedMotion && tier !== 'low' && (
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={0.78}
-            luminanceSmoothing={0.25}
-            intensity={0.26}
+            luminanceThreshold={0.84}
+            luminanceSmoothing={0.22}
+            intensity={0.2}
           />
           <ChromaticAberration
             offset={chromaOffset}
             radialModulation
-            modulationOffset={0.45}
+            modulationOffset={0.5}
           />
-          <Vignette eskil={false} offset={0.28} darkness={0.56} />
-          <Noise opacity={0.01} />
+          <Vignette eskil={false} offset={0.3} darkness={0.48} />
+          <Noise opacity={0.007} />
         </EffectComposer>
       )}
     </>
@@ -393,30 +455,93 @@ const ThreadFieldCanvas: React.FC<ThreadFieldCanvasProps> = ({
   isMobile,
   paused,
 }) => {
-  const [dpr, setDpr] = useState<[number, number]>(isMobile ? [1, 1.15] : [1, 1.5]);
+  const hoverCapable = useHoverCapable();
+  const [tier, setTier] = useState<WebGLPerfTier>(() =>
+    detectInitialPerfTier(isMobile, hoverCapable)
+  );
+  const [dpr, setDpr] = useState<[number, number]>(() =>
+    getDprForTier(detectInitialPerfTier(isMobile, hoverCapable))
+  );
+  const [contextLost, setContextLost] = useState(false);
+  const [permanentlyLost, setPermanentlyLost] = useState(false);
+  const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    setDpr(isMobile ? [1, 1.15] : [1, 1.5]);
-  }, [isMobile]);
+    const nextTier = detectInitialPerfTier(isMobile, hoverCapable);
+    setTier(nextTier);
+    setDpr(getDprForTier(nextTier));
+  }, [isMobile, hoverCapable]);
+
+  useEffect(() => {
+    setDpr(getDprForTier(tier));
+  }, [tier]);
+
+  useEffect(() => {
+    if (!contextLost) return;
+    const timer = window.setTimeout(() => setPermanentlyLost(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, [contextLost]);
+
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+    };
+  }, []);
+
+  if (permanentlyLost) {
+    return <WebGLFallback reducedMotion={reducedMotion} />;
+  }
 
   return (
     <ThreadWebGLErrorBoundary fallback={<WebGLFallback reducedMotion={reducedMotion} />}>
       <div className="pointer-events-none fixed inset-0 z-0">
         <Canvas
-          frameloop={paused ? 'demand' : 'always'}
+          frameloop={paused || contextLost ? 'demand' : 'always'}
           dpr={dpr}
           camera={{ position: [0, 0, 8.6], fov: 42, near: 0.1, far: 40 }}
           gl={{
-            antialias: true,
-            powerPreference: 'high-performance',
+            antialias: tier !== 'low',
+            powerPreference: tier === 'low' ? 'default' : 'high-performance',
             alpha: false,
+            stencil: false,
+          }}
+          onCreated={({ gl }) => {
+            setTier((prev) => capTierForRenderer(gl, prev));
+            const canvas = gl.domElement;
+            const handleLost = (e: Event) => {
+              e.preventDefault();
+              setContextLost(true);
+            };
+            const handleRestored = () => {
+              setContextLost(false);
+              setPermanentlyLost(false);
+            };
+            canvas.addEventListener('webglcontextlost', handleLost, false);
+            canvas.addEventListener('webglcontextrestored', handleRestored, false);
+            cleanupRef.current?.();
+            cleanupRef.current = () => {
+              canvas.removeEventListener('webglcontextlost', handleLost, false);
+              canvas.removeEventListener('webglcontextrestored', handleRestored, false);
+            };
           }}
         >
           <PerformanceMonitor
-            bounds={() => [44, 58]}
-            onDecline={() => setDpr([1, 1])}
+            bounds={() => [45, 58]}
+            onDecline={() => {
+              setTier((prev) => {
+                if (prev === 'high') return 'medium';
+                if (prev === 'medium') return 'low';
+                return 'low';
+              });
+              setDpr([1, 1]);
+            }}
             onIncline={() => {
-              if (!isMobile) setDpr([1, 1.5]);
+              const target = detectInitialPerfTier(isMobile, hoverCapable);
+              setTier((prev) => {
+                if (prev === 'low' && target !== 'low') return 'medium';
+                return prev;
+              });
             }}
           />
           <LivingNetworkScene
@@ -424,7 +549,9 @@ const ThreadFieldCanvas: React.FC<ThreadFieldCanvasProps> = ({
             rippleTriggerRef={rippleTriggerRef}
             reducedMotion={reducedMotion}
             isMobile={isMobile}
-            paused={paused}
+            paused={paused || contextLost}
+            tier={tier}
+            hoverCapable={hoverCapable}
           />
         </Canvas>
       </div>

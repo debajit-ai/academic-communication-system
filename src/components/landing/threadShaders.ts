@@ -150,7 +150,7 @@ export const THREAD_VERTEX_SHADER = /* glsl */ `
     vec2 tangent = len > 0.0001 ? screenDir / len : vec2(1.0, 0.0);
     vec2 normal = vec2(-tangent.y, tangent.x);
 
-    float halfWidthPx = mix(1.06, 0.72, uPortal) + rWave * 0.35;
+    float halfWidthPx = mix(0.82, 0.62, uPortal) + rWave * 0.25;
     vec2 offsetNdc = normal * aSide * (halfWidthPx * 2.0 / uResolution);
     clipCurr.xy += offsetNdc * clipCurr.w;
 
@@ -207,7 +207,7 @@ export const THREAD_FRAGMENT_SHADER = /* glsl */ `
     float boxDist = length(max(dBox, 0.0)) + min(max(dBox.x, dBox.y), 0.0);
     float portalSafe = mix(1.0, smoothstep(-2.0, 26.0, boxDist), uPortal);
 
-    float chaosDensity = smoothstep(0.28, 0.38, vColorSeed);
+    float chaosDensity = smoothstep(0.46, 0.58, vColorSeed);
     float orderedDensity = smoothstep(0.44, 0.54, vPhaseSeed);
     float flowDensity = mix(chaosDensity, orderedDensity, uOrder);
 
@@ -218,26 +218,27 @@ export const THREAD_FRAGMENT_SHADER = /* glsl */ `
     float ringLeader = 1.0 - step(0.6, mod(threadIndexFrag + 0.25, ringBucketSize));
     float densityFade = mix(flowDensity, ringLeader, uPortal);
 
-    vec3 deepViolet = vec3(0.49, 0.25, 0.94);
-    vec3 indigo = vec3(0.41, 0.45, 0.98);
-    vec3 subtleCyan = vec3(0.24, 0.78, 0.94);
+    // Restrained 3-color ACS palette: violet (#8B5CF6), indigo (#6366F1), soft lavender (#D8B4FE)
+    vec3 deepViolet = vec3(0.545, 0.361, 0.965);
+    vec3 indigo = vec3(0.388, 0.400, 0.945);
+    vec3 softLavender = vec3(0.847, 0.706, 1.0);
 
     float ringIdFrag = min(ringBucketCount - 1.0, floor(threadIndexFrag / ringBucketSize));
     float ringIndexFrac = ringIdFrag / (ringBucketCount - 1.0);
-    vec3 flowColor = mix(deepViolet, indigo, smoothstep(0.0, 0.8, vColorSeed));
-    flowColor = mix(flowColor, subtleCyan, smoothstep(0.86, 1.0, vColorSeed) * 0.38);
+    vec3 flowColor = mix(deepViolet, indigo, smoothstep(0.0, 0.82, vColorSeed));
+    flowColor = mix(flowColor, softLavender, smoothstep(0.88, 1.0, vColorSeed) * 0.32);
 
-    vec3 portalColor = mix(deepViolet, subtleCyan, ringIndexFrac * 0.75);
+    vec3 portalColor = mix(deepViolet, softLavender, ringIndexFrac * 0.68);
     vec3 baseColor = mix(flowColor, portalColor, uPortal);
-    baseColor = mix(baseColor, subtleCyan, clamp(vRipple * 0.55, 0.0, 0.55));
+    baseColor = mix(baseColor, softLavender, clamp(vRipple * 0.5, 0.0, 0.5));
 
     float convergeZone = smoothstep(0.68, 0.94, vT) * (1.0 - uPortal);
-    float focalBoost = convergeZone * uOrder * 0.42;
-    float brightness = 0.72 + vPulse * 0.48 + vRipple * 0.5 + focalBoost + uPortal * (0.28 + vPulse * 0.2);
+    float focalBoost = convergeZone * uOrder * 0.38;
+    float brightness = 0.68 + vPulse * 0.42 + vRipple * 0.45 + focalBoost + uPortal * (0.24 + vPulse * 0.18);
 
-    float chaosAlpha = 0.145 + vPulse * 0.14 + vRipple * 0.14;
+    float chaosAlpha = 0.088 + vPulse * 0.085 + vRipple * 0.11;
     float orderedAlpha = 0.088 + vPulse * 0.065 + convergeZone * 0.055;
-    float portalAlpha = 0.21 + vPulse * 0.11;
+    float portalAlpha = 0.19 + vPulse * 0.1;
     float stateAlpha = mix(mix(chaosAlpha, orderedAlpha, uOrder), portalAlpha, uPortal);
 
     float alpha = profile * introDraw * endFade * edgeFade * flowMask * portalSafe * densityFade * stateAlpha;
@@ -262,12 +263,55 @@ export const FOCAL_NODE_FS = /* glsl */ `
     float halo = exp(-r2 * 4.5) * 0.24;
     float flareLine = exp(-vUv.y * vUv.y * 340.0) * exp(-vUv.x * vUv.x * 5.2) * 0.52;
 
-    vec3 glowCol = vec3(0.62, 0.48, 0.98);
-    vec3 coreCol = vec3(0.88, 0.84, 1.0);
-    vec3 flareCol = vec3(0.45, 0.85, 0.98);
+    vec3 glowCol = vec3(0.545, 0.361, 0.965);
+    vec3 coreCol = vec3(0.92, 0.89, 1.0);
+    vec3 flareCol = vec3(0.847, 0.706, 1.0);
 
     vec3 col = glowCol * halo + coreCol * core + flareCol * flareLine;
     float alpha = clamp((core + halo + flareLine) * uIntensity, 0.0, 0.85);
     gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+export const VOLUMETRIC_BEAM_VS = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv * 2.0 - 1.0;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const VOLUMETRIC_BEAM_FS = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uIntro;
+  uniform float uPulse;
+  varying vec2 vUv;
+
+  void main() {
+    // Gentle diagonal cone widening downward across the centerpiece
+    float tiltedX = vUv.x + vUv.y * 0.16;
+    float coneWidth = mix(0.28, 0.54, clamp(0.5 - vUv.y * 0.5, 0.0, 1.0));
+    float beamCore = exp(-pow(tiltedX / coneWidth, 2.0) * 3.4);
+    float innerCore = exp(-pow(tiltedX / (coneWidth * 0.45), 2.0) * 4.5);
+
+    // Smooth vertical veil fade + hard zero at quad boundary so no edge ever clips
+    float yFade = smoothstep(0.98, 0.22, abs(vUv.y)) * smoothstep(-0.98, 0.15, vUv.y);
+    float edgeClamp = smoothstep(0.98, 0.52, length(vec2(vUv.x * 1.15, vUv.y)));
+
+    // Centerpiece emergence light peak during 1.5s intro, settling into calm architectural atmosphere
+    float introFlare = 0.65 + 0.55 * sin(uIntro * 3.14159265) * 0.5;
+    float breath = 0.92 + 0.08 * sin(uTime * 0.65);
+
+    vec3 indigo = vec3(0.388, 0.400, 0.945);
+    vec3 violet = vec3(0.545, 0.361, 0.965);
+    vec3 lavender = vec3(0.847, 0.706, 1.0);
+
+    vec3 col = mix(indigo, violet, beamCore);
+    col = mix(col, lavender, innerCore * 0.55);
+
+    float intensity = (beamCore * 0.12 + innerCore * 0.075) * yFade * edgeClamp;
+    float alpha = intensity * uOpacity * introFlare * breath * (1.0 + uPulse * 0.35);
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.26));
   }
 `;

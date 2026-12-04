@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Edges } from '@react-three/drei';
+import { Edges, MeshTransmissionMaterial } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { VOLUMETRIC_BEAM_FS, VOLUMETRIC_BEAM_VS } from './threadShaders';
+
+const TRANSMISSION_BG = new THREE.Color('#050508');
 
 const PLATE_FRESNEL_VS = /* glsl */ `
   varying vec3 vNormal;
@@ -102,8 +105,12 @@ function createRoundedHexPlateGeometry(radius: number, depth: number): THREE.Ext
   return geo;
 }
 
+export type CenterpiecePerfTier = 'high' | 'medium' | 'low';
+
 interface HeroCenterpiece3DProps {
   isMobile: boolean;
+  tier?: CenterpiecePerfTier;
+  hoverCapable?: boolean;
   reducedMotion: boolean;
   introRef: React.MutableRefObject<number>;
   orderRef: React.MutableRefObject<number>;
@@ -114,6 +121,8 @@ interface HeroCenterpiece3DProps {
 
 export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
   isMobile,
+  tier = 'high',
+  hoverCapable = true,
   reducedMotion,
   introRef,
   orderRef,
@@ -165,13 +174,32 @@ export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
     []
   );
 
+  const volumetricBeamMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: VOLUMETRIC_BEAM_VS,
+        fragmentShader: VOLUMETRIC_BEAM_FS,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 1 },
+          uIntro: { value: 1 },
+          uPulse: { value: 0 },
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    []
+  );
+
   useEffect(() => {
     return () => {
       hexGeo.dispose();
       plateFresnelMat.dispose();
       glowHaloMat.dispose();
+      volumetricBeamMat.dispose();
     };
-  }, [hexGeo, plateFresnelMat, glowHaloMat]);
+  }, [hexGeo, plateFresnelMat, glowHaloMat, volumetricBeamMat]);
 
   useFrame((_, rawDelta) => {
     const root = rootRef.current;
@@ -186,40 +214,42 @@ export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
     root.visible = heroVisibility > 0.015;
     if (!root.visible) return;
 
-    // Clean architectural glass centerpiece sized proportionally to viewport aspect ratio
+    // Clean architectural glass centerpiece sized proportionally so floating cards keep generous air even at 1024px
     const aspect = size.width / Math.max(1, size.height);
     const desktopAspectFit = Math.min(1, aspect / 1.72);
-    const baseScale = isMobile ? 0.85 : 1.32 * desktopAspectFit;
+    const baseScale = isMobile ? 0.72 : 1.12 * Math.pow(desktopAspectFit, 1.55);
     const introEase = 0.84 + 0.16 * (1 - Math.pow(1 - intro, 3));
     const finalScale = baseScale * introEase * Math.max(0.01, 1 - order * 1.15);
     root.scale.setScalar(finalScale);
 
-    const baseX = isMobile ? 0.0 : 2.12 * desktopAspectFit;
-    const baseY = isMobile ? -1.12 : 0.02;
-    const floatY = reducedMotion ? 0 : Math.sin(t * 0.95) * 0.055;
+    const baseX = isMobile ? 0.0 : (desktopAspectFit < 0.86 ? 1.96 : 2.12) * desktopAspectFit;
+    const baseY = isMobile ? -1.08 : 0.02;
+    const floatY = reducedMotion ? 0 : Math.sin(t * 0.9) * 0.05;
     root.position.set(baseX, baseY + floatY, 0.15);
 
     const rippleAge = rippleStateRef.current.age;
     const ripplePulse = rippleAge < 1.6 ? Math.exp(-rippleAge * 2.8) : 0;
 
     if (stackRef.current) {
-      const targetRotY = -0.32 + (reducedMotion ? 0 : t * 0.14) + mouseRef.current.x * 0.28;
-      const targetRotX = 0.34 + (reducedMotion ? 0 : Math.sin(t * 0.6) * 0.04) - mouseRef.current.y * 0.2;
-      const damp = 1 - Math.exp(-delta * 4.5);
+      const pointerX = hoverCapable ? mouseRef.current.x : 0;
+      const pointerY = hoverCapable ? mouseRef.current.y : 0;
+      const targetRotY = -0.34 + (reducedMotion ? 0 : t * 0.12) + pointerX * 0.24;
+      const targetRotX = 0.44 + (reducedMotion ? 0 : Math.sin(t * 0.55) * 0.04) - pointerY * 0.18;
+      const damp = 1 - Math.exp(-delta * 4.2);
       stackRef.current.rotation.y += (targetRotY - stackRef.current.rotation.y) * damp;
       stackRef.current.rotation.x += (targetRotX - stackRef.current.rotation.x) * damp;
     }
 
     if (plateTopRef.current && plateBotRef.current && !reducedMotion) {
-      const layerGap = 0.31 + Math.sin(t * 1.15) * 0.025 + ripplePulse * 0.04;
+      const layerGap = 0.35 + Math.sin(t * 1.05) * 0.022 + ripplePulse * 0.036;
       plateTopRef.current.position.y = layerGap;
       plateBotRef.current.position.y = -layerGap;
     }
 
     if (coreRef.current && !reducedMotion) {
-      coreRef.current.rotation.y = -t * 0.28;
-      coreRef.current.rotation.x = t * 0.18;
-      const s = 1 + Math.sin(t * 1.8) * 0.04 + ripplePulse * 0.12;
+      coreRef.current.rotation.y = -t * 0.24;
+      coreRef.current.rotation.x = t * 0.16;
+      const s = 1 + Math.sin(t * 1.6) * 0.035 + ripplePulse * 0.1;
       coreRef.current.scale.setScalar(s);
     }
 
@@ -229,108 +259,132 @@ export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
 
     glowHaloMat.uniforms.uOpacity.value = heroVisibility;
     glowHaloMat.uniforms.uPulse.value = ripplePulse;
+
+    volumetricBeamMat.uniforms.uTime.value = t;
+    volumetricBeamMat.uniforms.uOpacity.value = heroVisibility;
+    volumetricBeamMat.uniforms.uIntro.value = intro;
+    volumetricBeamMat.uniforms.uPulse.value = ripplePulse;
   });
+
+  const useRefraction = tier === 'high' && !isMobile && !reducedMotion;
 
   return (
     <group ref={rootRef} position={[isMobile ? 0 : 2.12, isMobile ? -1.12 : 0.02, 0.15]}>
-      {/* Clean Studio Rim Lighting for sharp crystal edges */}
-      <directionalLight position={[-3, 4, 5]} intensity={1.9} color="#F5F3FF" />
-      <pointLight position={[2.4, 2.2, 3.0]} intensity={2.8} color="#C4B5FD" distance={9} />
-      <pointLight position={[-2.2, -1.8, 2.4]} intensity={2.0} color="#8B5CF6" distance={8} />
+      {/* Clean Studio Rim Lighting for sharp crystal bevels */}
+      <directionalLight position={[-3, 4, 5]} intensity={1.85} color="#F5F3FF" />
+      <pointLight position={[2.4, 2.2, 3.0]} intensity={2.6} color="#D8B4FE" distance={9} />
+      <pointLight position={[-2.2, -1.8, 2.4]} intensity={1.9} color="#8B5CF6" distance={8} />
 
-      {/* Soft violet inner aura strictly behind centerpiece (smooth radial falloff) */}
-      <mesh position={[0, 0, -0.55]} scale={[3.4, 3.4, 1]} material={glowHaloMat}>
+      {/* Subtle volumetric studio light beam behind centerpiece (object resolves from light) */}
+      <mesh position={[0.08, 0.25, -0.78]} scale={[4.8, 5.2, 1]} material={volumetricBeamMat}>
         <planeGeometry args={[1, 1]} />
       </mesh>
 
-      {/* Ultra-faint hairline halo strictly behind centerpiece, well clear of all cards */}
-      <mesh position={[0, 0, -0.45]} rotation={[0.18, -0.22, 0]}>
-        <torusGeometry args={[0.88, 0.0035, 8, 96]} />
-        <meshBasicMaterial color="#A78BFA" transparent opacity={0.075} />
+      {/* Soft violet inner aura strictly behind centerpiece (smooth radial falloff) */}
+      <mesh position={[0, 0, -0.52]} scale={[3.2, 3.2, 1]} material={glowHaloMat}>
+        <planeGeometry args={[1, 1]} />
       </mesh>
 
       <group ref={stackRef}>
-        {/* Top Stacked ACS Layer Plate — crisp smoked crystal glass */}
-        <group ref={plateTopRef} position={[0, 0.31, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        {/* Top Stacked ACS Layer Plate — sleek architectural smoked obsidian slab */}
+        <group ref={plateTopRef} position={[0, 0.35, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <mesh geometry={hexGeo}>
             <meshPhysicalMaterial
-              color="#221740"
+              color="#1A1233"
               transparent
-              opacity={0.44}
-              roughness={0.05}
+              opacity={0.42}
+              roughness={0.04}
               metalness={0.22}
               clearcoat={1}
-              clearcoatRoughness={0.03}
+              clearcoatRoughness={0.025}
               reflectivity={1}
-              envMapIntensity={3.1}
+              envMapIntensity={3.0}
               depthWrite={false}
             />
-            <Edges threshold={35} color="#EDE9FE" transparent opacity={0.56} />
+            <Edges threshold={35} color="#EDE9FE" transparent opacity={0.52} />
           </mesh>
           <mesh geometry={hexGeo} material={plateFresnelMat} />
         </group>
 
-        {/* Middle Stacked ACS Layer Plate — slightly brighter hero bevel */}
+        {/* Middle Hero Crystal Prism — real optical refraction + dispersion on high tier */}
         <group ref={plateMidRef} position={[0, 0, 0]} rotation={[Math.PI / 2, 0, Math.PI / 12]}>
           <mesh geometry={hexGeo}>
-            <meshPhysicalMaterial
-              color="#2C1D54"
-              transparent
-              opacity={0.5}
-              roughness={0.04}
-              metalness={0.24}
-              clearcoat={1}
-              clearcoatRoughness={0.025}
-              reflectivity={1}
-              envMapIntensity={3.4}
-              depthWrite={false}
-            />
-            <Edges threshold={35} color="#FFFFFF" transparent opacity={0.72} />
+            {useRefraction ? (
+              <MeshTransmissionMaterial
+                transmission={0.94}
+                thickness={0.68}
+                ior={1.52}
+                chromaticAberration={0.042}
+                anisotropy={0.16}
+                roughness={0.05}
+                samples={4}
+                resolution={256}
+                color="#F5F3FF"
+                attenuationColor="#8B5CF6"
+                attenuationDistance={2.0}
+                envMapIntensity={2.8}
+                background={TRANSMISSION_BG}
+              />
+            ) : (
+              <meshPhysicalMaterial
+                color="#2E1F59"
+                transparent
+                opacity={0.54}
+                roughness={0.04}
+                metalness={0.24}
+                clearcoat={1}
+                clearcoatRoughness={0.02}
+                reflectivity={1}
+                envMapIntensity={3.3}
+                depthWrite={false}
+              />
+            )}
+            <Edges threshold={35} color="#F5F3FF" transparent opacity={0.72} />
           </mesh>
           <mesh geometry={hexGeo} material={plateFresnelMat} />
         </group>
 
         {/* Bottom Stacked ACS Layer Plate */}
-        <group ref={plateBotRef} position={[0, -0.31, 0]} rotation={[Math.PI / 2, 0, -Math.PI / 12]}>
+        <group ref={plateBotRef} position={[0, -0.35, 0]} rotation={[Math.PI / 2, 0, -Math.PI / 12]}>
           <mesh geometry={hexGeo}>
             <meshPhysicalMaterial
-              color="#1E1438"
+              color="#18102E"
               transparent
-              opacity={0.42}
-              roughness={0.05}
+              opacity={0.4}
+              roughness={0.045}
               metalness={0.22}
               clearcoat={1}
               clearcoatRoughness={0.03}
               reflectivity={1}
-              envMapIntensity={2.9}
+              envMapIntensity={2.8}
               depthWrite={false}
             />
-            <Edges threshold={35} color="#DDD6FE" transparent opacity={0.5} />
+            <Edges threshold={35} color="#DDD6FE" transparent opacity={0.46} />
           </mesh>
           <mesh geometry={hexGeo} material={plateFresnelMat} />
         </group>
 
-        {/* Soft Violet Translucent Crystal Core + One Tiny Gold Heart Accent */}
+        {/* Soft Violet + Ice-Lavender Translucent Inner Crystal Core */}
         <mesh ref={coreRef} renderOrder={2}>
-          <octahedronGeometry args={[0.27, 0]} />
+          <octahedronGeometry args={[0.175, 0]} />
           <meshPhysicalMaterial
-            color="#C4B5FD"
-            emissive="#6D28D9"
+            color="#D8B4FE"
+            emissive="#6366F1"
             emissiveIntensity={0.85}
             transparent
-            opacity={0.45}
-            roughness={0.08}
+            opacity={0.5}
+            roughness={0.06}
             metalness={0.18}
             clearcoat={1}
             depthWrite={false}
           />
-          <Edges threshold={15} color="#F5F3FF" transparent opacity={0.58} />
+          <Edges threshold={15} color="#F5F3FF" transparent opacity={0.62} />
         </mesh>
 
-        {/* Single tiny gold accent spark gleaming inside the crystal heart */}
+        {/* Innermost ice-lavender facet heart (keeps strictly 3-color palette) */}
         <mesh position={[0, 0, 0]} renderOrder={1}>
-          <octahedronGeometry args={[0.075, 0]} />
-          <meshBasicMaterial color="#FFD54A" />
+          <octahedronGeometry args={[0.056, 0]} />
+          <meshBasicMaterial color="#EDE9FE" />
         </mesh>
       </group>
     </group>

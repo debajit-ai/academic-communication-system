@@ -11,11 +11,15 @@
  */
 
 const CANDIDATE_URLS = [
+  process.env.ACS_API_BASE_URL,
+  process.env.VITE_API_BASE_URL,
   process.env.ACS_URL,
   'http://127.0.0.1:5173',
   'http://127.0.0.1:4173',
   'http://127.0.0.1:8787',
-].filter(Boolean);
+]
+  .filter(Boolean)
+  .map((u) => String(u).trim().replace(/\/+$/, ''));
 
 const SAMPLE_DOUBTS = [
   {
@@ -55,6 +59,8 @@ function parseArgs(argv) {
     } else if (flag === '--url' && argv[i + 1]) {
       args.url = argv[i + 1].replace(/\/+$/, '');
       i += 1;
+    } else if (!flag.startsWith('--') && /^https?:\/\//i.test(flag) && !args.url) {
+      args.url = flag.replace(/\/+$/, '');
     }
   }
   return args;

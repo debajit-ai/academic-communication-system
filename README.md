@@ -16,13 +16,13 @@
 
 ```bash
 npm install
-npm run dev        # Starts Vite + integrated SSE API on 0.0.0.0:5173 (prints Wi-Fi LAN URL)
-npm run build      # Runs tsc --noEmit and builds production chunks into dist/
-npm run preview    # Previews dist/ + integrated SSE API on 0.0.0.0:4173
-npm run server     # Standalone realtime SSE + API server (0.0.0.0:8787; serves dist/ if built)
-npm run test       # Runs backend SSE/notification integration tests
-npm run demo:fire  # 5s countdown, then sends a fake urgent student doubt to Faculty (CS301)
-npm run demo:reset # Clears live demo notifications/doubts between rehearsals
+npm run dev          # Starts Vite + integrated SSE API on 0.0.0.0:5173 (prints Wi-Fi LAN URL)
+npm run start:server # Standalone Node SSE + REST API server on 0.0.0.0:8787
+npm run build        # Runs tsc --noEmit and builds production chunks into dist/
+npm run preview      # Previews dist/ + integrated SSE API on 0.0.0.0:4173
+npm run test         # Runs backend SSE, CORS, & notification integration tests
+npm run demo:fire    # 5s countdown, then sends a fake urgent student doubt to Faculty (CS301)
+npm run demo:reset   # Clears live demo notifications/doubts between rehearsals
 ```
 
 ---
@@ -65,7 +65,36 @@ Keep this open right before going on stage in front of the class:
 - **5. If Campus Wi-Fi Blocks Device-to-Device Traffic**
   - **Windows Firewall**: Allow `Node.js` / TCP port `5173` (or `4173` / `8787`) on Private/Domain networks.
   - **Campus AP Isolation**: Many university Wi-Fi networks block peer-to-peer LAN connections between laptops/phones. If the second device cannot open `http://192.168.x.x:5173`, switch both devices onto a phone **mobile hotspot** and check the newly printed Wi-Fi IP, **or** open two windows (normal + Incognito/side-by-side tab) on the presenter laptop at `http://localhost:5173`.
-  - **Drop recovery**: If Wi-Fi drops briefly, the Faculty top bar switches to **`Reconnecting`** or **`Offline`** and automatically catches up missed unread notifications once **`Live`** returns.
+  - **Drop recovery**: If Wi-Fi drops briefly, the Faculty top bar switches to **`Reconnecting`** or **`Offline`** (with a **Retry** button) and automatically catches up missed unread notifications once **`Live`** returns. Student doubts that fail to reach a waking server stay in an automatic retry queue.
+
+---
+
+## DEPLOY (Vercel Frontend + Render Backend)
+
+ACS runs as a static SPA on Vercel paired with the standalone Node SSE server on Render (`render.yaml`):
+
+1. **Deploy Backend on Render (`render.yaml`)**
+   - Connect this repository on Render as a **Blueprint** (or create a Web Service from `render.yaml`).
+   - Build command: `npm install` · Start command: `npm run start:server` · Health check path: `/api/health`.
+   - Render auto-generates `ACS_SESSION_SECRET` (`generateValue: true`) and pins Node `22`.
+   - Note the live Render URL (e.g. `https://acs-realtime-server.onrender.com`).
+
+2. **Deploy Frontend on Vercel (`vercel.json`)**
+   - Import the repo on Vercel (Vite preset; `vercel.json` handles SPA client routing with zero `/api` proxy).
+   - Set environment variable:
+     - `VITE_API_BASE_URL` = `https://your-render-service.onrender.com` *(no trailing slash)*
+   - Deploy Vercel and copy the live Vercel domain (e.g. `https://your-acs-app.vercel.app`).
+
+3. **Connect CORS on Render**
+   - In Render Dashboard → **Environment**, set:
+     - `ALLOWED_ORIGINS` = `https://your-acs-app.vercel.app` *(exact Vercel URL; comma-separate additional preview domains if needed)*.
+   - Save & let Render restart cleanly.
+
+4. **Before Class Starts (Wake Cold Render Instance)**
+   - Render Free tier spins down after ~15 minutes of idle time. About 2 minutes before your demo:
+     1. Open `https://your-render-service.onrender.com/api/health` in a tab (wait until it returns `{"ok":true,...}`), **and** open the Faculty `/app` tab and wait for **`Connecting...`** → **`Live`** in the header pill.
+     2. Run `npm run demo:reset -- https://your-render-service.onrender.com` (and optionally test with `npm run demo:fire -- https://your-render-service.onrender.com`).
+   - **If laptop lags or campus Wi-Fi blocks connections**: turn off 3D via the DevTools `localStorage.setItem('acs_feature_flags_v1', ...)` snippet in Step 4 above, or switch to a mobile hotspot / two tabs on the presenter laptop.
 
 ---
 

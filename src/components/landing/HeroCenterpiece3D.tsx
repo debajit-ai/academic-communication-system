@@ -254,18 +254,18 @@ export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
         <group ref={plateTopRef} position={[0, 0.31, 0]} rotation={[Math.PI / 2, 0, 0]}>
           <mesh geometry={hexGeo}>
             <meshPhysicalMaterial
-              color="#1E1438"
+              color="#221740"
               transparent
-              opacity={0.38}
+              opacity={0.44}
               roughness={0.05}
               metalness={0.22}
               clearcoat={1}
               clearcoatRoughness={0.03}
               reflectivity={1}
-              envMapIntensity={2.8}
+              envMapIntensity={3.1}
               depthWrite={false}
             />
-            <Edges threshold={35} color="#DDD6FE" transparent opacity={0.44} />
+            <Edges threshold={35} color="#EDE9FE" transparent opacity={0.56} />
           </mesh>
           <mesh geometry={hexGeo} material={plateFresnelMat} />
         </group>
@@ -274,18 +274,18 @@ export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
         <group ref={plateMidRef} position={[0, 0, 0]} rotation={[Math.PI / 2, 0, Math.PI / 12]}>
           <mesh geometry={hexGeo}>
             <meshPhysicalMaterial
-              color="#251946"
+              color="#2C1D54"
               transparent
-              opacity={0.44}
+              opacity={0.5}
               roughness={0.04}
               metalness={0.24}
               clearcoat={1}
               clearcoatRoughness={0.025}
               reflectivity={1}
-              envMapIntensity={3.1}
+              envMapIntensity={3.4}
               depthWrite={false}
             />
-            <Edges threshold={35} color="#F5F3FF" transparent opacity={0.58} />
+            <Edges threshold={35} color="#FFFFFF" transparent opacity={0.72} />
           </mesh>
           <mesh geometry={hexGeo} material={plateFresnelMat} />
         </group>
@@ -294,18 +294,18 @@ export const HeroCenterpiece3D: React.FC<HeroCenterpiece3DProps> = ({
         <group ref={plateBotRef} position={[0, -0.31, 0]} rotation={[Math.PI / 2, 0, -Math.PI / 12]}>
           <mesh geometry={hexGeo}>
             <meshPhysicalMaterial
-              color="#1A1132"
+              color="#1E1438"
               transparent
-              opacity={0.36}
+              opacity={0.42}
               roughness={0.05}
               metalness={0.22}
               clearcoat={1}
               clearcoatRoughness={0.03}
               reflectivity={1}
-              envMapIntensity={2.6}
+              envMapIntensity={2.9}
               depthWrite={false}
             />
-            <Edges threshold={35} color="#C4B5FD" transparent opacity={0.38} />
+            <Edges threshold={35} color="#DDD6FE" transparent opacity={0.5} />
           </mesh>
           <mesh geometry={hexGeo} material={plateFresnelMat} />
         </group>

@@ -10,10 +10,13 @@ import React, {
 import { config } from '../config/acsConfig';
 import {
   acknowledgeNotification as ackNotificationApi,
+  buildRealtimeEventSourceUrl,
   createServerDoubt,
+  CreateServerDoubtPayload,
   fetchServerDoubts,
   fetchSessionToken,
   fetchUnreadNotifications,
+  getColdStartRetryDelayMs,
   markAllNotificationsRead as markAllReadApi,
   markNotificationRead as markReadApi,
   patchServerDoubt,
@@ -56,6 +59,19 @@ export interface StudentSubmissionTracker {
   facultyName: string;
   status: DoubtDeliveryStatus;
   createdAt: string;
+  queued?: boolean;
+  sendError?: string;
+}
+
+interface QueuedDoubtItem {
+  localDoubtId: string;
+  optimisticTicketCode: string;
+  idempotencyKey: string;
+  payload: CreateServerDoubtPayload;
+  studentRole: RoleView;
+  studentId: string;
+  studentName: string;
+  queuedAt: string;
 }
 
 interface CreateDoubtInput {
@@ -78,6 +94,32 @@ const SOUND_SETTING_KEY = 'acs_gold_sound_chime_v1';
 const LIVE_DEMO_SETTING_KEY = 'acs_live_demo_mode_v1';
 const TAB_ROLE_KEY = 'acs_tab_role_override_v1';
 const TAB_FACULTY_KEY = 'acs_tab_faculty_override_v1';
+const PENDING_QUEUE_STORAGE_KEY = 'acs_pending_doubt_queue_v1';
+
+function loadPendingDoubtQueue(): QueuedDoubtItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PENDING_QUEUE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as QueuedDoubtItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingDoubtQueue(items: QueuedDoubtItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(PENDING_QUEUE_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(PENDING_QUEUE_STORAGE_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const STATUS_RANK: Record<DoubtDeliveryStatus, number> = {
   sent: 1,
@@ -175,6 +217,9 @@ interface ACSContextValue {
 
   // Part 3: Realtime Gold Notification state & actions
   realtimeStatus: RealtimeConnectionStatus;
+  retryRealtime: () => void;
+  queuedDoubtCount: number;
+  retryQueuedDoubts: () => Promise<void>;
   notifications: NotificationRecord[];
   unreadNotificationCount: number;
   activeGoldToast: NotificationRecord | null;
@@ -204,7 +249,11 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Part 3 Realtime state
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeConnectionStatus>(
-    config.notify.realtimeSSE ? 'reconnecting' : 'disabled'
+    config.notify.realtimeSSE ? 'connecting' : 'disabled'
+  );
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [queuedDoubts, setQueuedDoubts] = useState<QueuedDoubtItem[]>(() =>
+    loadPendingDoubtQueue()
   );
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [activeGoldToast, setActiveGoldToast] = useState<NotificationRecord | null>(null);
@@ -226,6 +275,13 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const notificationsRef = useRef<NotificationRecord[]>([]);
   const pendingStatusMapRef = useRef<Map<string, DoubtDeliveryStatus>>(new Map());
+  const queuedDoubtsRef = useRef<QueuedDoubtItem[]>(queuedDoubts);
+  const flushingQueueRef = useRef(false);
+
+  useEffect(() => {
+    queuedDoubtsRef.current = queuedDoubts;
+    savePendingDoubtQueue(queuedDoubts);
+  }, [queuedDoubts]);
 
   useEffect(() => {
     notificationsRef.current = notifications;
@@ -352,7 +408,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  // Scoped SSE Realtime connection & Offline catch-up
+  // Scoped SSE Realtime connection, Cold-start Retries & Offline catch-up
   useEffect(() => {
     if (!config.notify.realtimeSSE || !auth.isAuthenticated || !auth.user) {
       setRealtimeStatus(config.notify.realtimeSSE ? 'offline' : 'disabled');
@@ -362,6 +418,8 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let cancelled = false;
     let unsubscribeSSE: (() => void) | null = null;
+    let sessionRetryTimer: number | null = null;
+    let sessionAttempt = 0;
 
     const activeFac =
       state.faculty.find((f) => f.id === state.activeFacultyId) ?? state.faculty[0];
@@ -379,6 +437,13 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           name: state.role === 'cr' ? state.crName : state.studentName,
           role: state.role,
         };
+
+    const clearSessionRetry = () => {
+      if (sessionRetryTimer !== null) {
+        window.clearTimeout(sessionRetryTimer);
+        sessionRetryTimer = null;
+      }
+    };
 
     const syncCatchUp = async (token: string) => {
       try {
@@ -426,9 +491,22 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     const init = async () => {
+      if (cancelled) return;
+      clearSessionRetry();
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setRealtimeStatus('offline');
+        return;
+      }
+
+      if (sessionAttempt === 0) {
+        setRealtimeStatus('connecting');
+      }
+
       try {
         const token = await fetchSessionToken(sessionPayload);
         if (cancelled) return;
+        sessionAttempt = 0;
         tokenRef.current = token;
 
         // Clear notifications from another faculty persona when switching
@@ -441,9 +519,10 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setActiveGoldToast(null);
         }
 
-        const sseUrl = isFaculty
-          ? `/api/events/faculty?token=${encodeURIComponent(token)}`
-          : `/api/events/student?token=${encodeURIComponent(token)}`;
+        const sseUrl = buildRealtimeEventSourceUrl(
+          isFaculty ? 'faculty' : 'student',
+          token
+        );
 
         unsubscribeSSE = subscribeRealtimeChannel(sseUrl, {
           onStatusChange: (status) => {
@@ -501,20 +580,47 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ...prev,
                 doubtId,
                 ticketCode,
+                queued: false,
+                sendError: undefined,
                 status: maxDeliveryStatus(prev.status, status),
               };
             });
           },
         });
       } catch {
-        if (!cancelled) setRealtimeStatus('offline');
+        if (cancelled) return;
+        sessionAttempt += 1;
+        setRealtimeStatus(sessionAttempt <= 3 ? 'connecting' : 'offline');
+        const delay = getColdStartRetryDelayMs(sessionAttempt);
+        clearSessionRetry();
+        sessionRetryTimer = window.setTimeout(() => {
+          void init();
+        }, delay);
       }
     };
+
+    const handleSessionOnline = () => {
+      if (cancelled || unsubscribeSSE) return;
+      sessionAttempt = 0;
+      setRealtimeStatus('connecting');
+      void init();
+    };
+    const handleSessionOffline = () => {
+      if (cancelled || unsubscribeSSE) return;
+      clearSessionRetry();
+      setRealtimeStatus('offline');
+    };
+
+    window.addEventListener('online', handleSessionOnline);
+    window.addEventListener('offline', handleSessionOffline);
 
     void init();
 
     return () => {
       cancelled = true;
+      clearSessionRetry();
+      window.removeEventListener('online', handleSessionOnline);
+      window.removeEventListener('offline', handleSessionOffline);
       unsubscribeSSE?.();
     };
   }, [
@@ -525,6 +631,7 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     state.studentName,
     state.crName,
     state.faculty,
+    retryNonce,
     mergeServerDoubts,
     upsertNotifications,
   ]);
@@ -546,6 +653,10 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const dismissGoldToast = () => setActiveGoldToast(null);
   const clearLatestArrivedDoubtId = () => setLatestArrivedDoubtId(null);
   const clearLastSubmittedTracker = () => setLastSubmittedTracker(null);
+  const retryRealtime = useCallback(() => {
+    setRealtimeStatus('connecting');
+    setRetryNonce((c) => c + 1);
+  }, []);
 
   const setRole = (role: RoleView) => {
     setState((prev) => ({ ...prev, role }));
@@ -670,6 +781,126 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
+  const deliverDoubtItem = useCallback(async (item: QueuedDoubtItem) => {
+    let token = tokenRef.current;
+    if (!token) {
+      token = await fetchSessionToken({
+        userId: item.studentId,
+        name: item.studentName,
+        role: item.studentRole,
+      });
+      tokenRef.current = token;
+    }
+
+    const res = await createServerDoubt(token, item.payload, item.idempotencyKey);
+    const resolvedStatus = maxDeliveryStatus(
+      res.deliveryStatus,
+      pendingStatusMapRef.current.get(res.doubt.id)
+    );
+
+    setState((prev) => ({
+      ...prev,
+      doubts: prev.doubts.map((d) =>
+        d.id === item.localDoubtId
+          ? {
+              ...d,
+              ...res.doubt,
+              delivery_status: maxDeliveryStatus(d.delivery_status, resolvedStatus),
+            }
+          : d
+      ),
+    }));
+
+    setLastSubmittedTracker((prev) => {
+      if (
+        !prev ||
+        (prev.doubtId !== item.localDoubtId &&
+          prev.ticketCode !== item.optimisticTicketCode)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        doubtId: res.doubt.id,
+        ticketCode: res.doubt.ticketCode,
+        queued: false,
+        sendError: undefined,
+        status: maxDeliveryStatus(prev.status, resolvedStatus),
+      };
+    });
+  }, []);
+
+  const flushPendingQueue = useCallback(
+    async (opts?: { notifyOnSuccess?: boolean; notifyOnError?: boolean }) => {
+      if (!config.notify.realtimeSSE || flushingQueueRef.current) return;
+      const items = [...queuedDoubtsRef.current];
+      if (items.length === 0) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      flushingQueueRef.current = true;
+      let flushedCount = 0;
+      try {
+        for (const item of items) {
+          try {
+            await deliverDoubtItem(item);
+            flushedCount += 1;
+            setQueuedDoubts((prev) =>
+              prev.filter((q) => q.localDoubtId !== item.localDoubtId)
+            );
+          } catch (err) {
+            if (opts?.notifyOnError) {
+              const message =
+                err instanceof Error && err.message
+                  ? err.message
+                  : 'Server still unreachable';
+              showToast('Retry failed', `${message}. Will keep retrying automatically.`, 'error');
+            }
+            break;
+          }
+        }
+        if (flushedCount > 0 && opts?.notifyOnSuccess) {
+          showToast(
+            'Queued doubt delivered',
+            flushedCount === 1
+              ? 'Sent to faculty and queued notification dispatched.'
+              : `${flushedCount} queued doubts sent to faculty.`,
+            'emerald'
+          );
+        }
+      } finally {
+        flushingQueueRef.current = false;
+      }
+    },
+    [deliverDoubtItem]
+  );
+
+  const retryQueuedDoubts = useCallback(async () => {
+    await flushPendingQueue({ notifyOnSuccess: true, notifyOnError: true });
+  }, [flushPendingQueue]);
+
+  useEffect(() => {
+    if (!config.notify.realtimeSSE || queuedDoubts.length === 0) return;
+
+    if (realtimeStatus === 'connected') {
+      void flushPendingQueue({ notifyOnSuccess: true });
+    }
+
+    const onOnline = () => {
+      void flushPendingQueue({ notifyOnSuccess: true });
+    };
+    window.addEventListener('online', onOnline);
+    const timer = window.setInterval(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void flushPendingQueue({ notifyOnSuccess: true });
+      }
+    }, 5_000);
+
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.clearInterval(timer);
+    };
+  }, [queuedDoubts.length, realtimeStatus, flushPendingQueue]);
+
   const createDoubt = (input: CreateDoubtInput): string => {
     const nextNum =
       state.doubts.reduce((max, item) => {
@@ -765,70 +996,60 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     emitOnboardingAction('student_ask_doubt');
 
-    // Sync to backend SSE server so faculty receives real-time gold notification
+    // Sync to backend SSE server so faculty receives real-time gold notification,
+    // queuing for automatic retry on network / cold-start failure.
     if (config.notify.realtimeSSE) {
+      const queuedItem: QueuedDoubtItem = {
+        localDoubtId: optimisticId,
+        optimisticTicketCode,
+        idempotencyKey,
+        payload: {
+          courseId: input.courseId,
+          category: input.category,
+          lectureTopic: cleanTopic,
+          title: cleanTitle,
+          description: cleanDesc,
+          studentName: state.studentName,
+          priority,
+          ...(faqMatch
+            ? {
+                autoResolved: true,
+                autoReplyAnswer: `Auto-reply (Focus mode): ${faqMatch.doubt.answer}`,
+                resolutionNote: `Auto-replied via ${faqMatch.doubt.ticketCode} during Focus mode.`,
+              }
+            : {}),
+        },
+        studentRole: state.role,
+        studentId: auth.user?.id || 'stu-aarav',
+        studentName: state.studentName,
+        queuedAt: createdAt,
+      };
+
       const sendToServer = async () => {
         try {
-          let token = tokenRef.current;
-          if (!token) {
-            token = await fetchSessionToken({
-              userId: auth.user?.id || 'stu-aarav',
-              name: state.studentName,
-              role: state.role,
-            });
-            tokenRef.current = token;
-          }
-
-          const res = await createServerDoubt(
-            token,
-            {
-              courseId: input.courseId,
-              category: input.category,
-              lectureTopic: cleanTopic,
-              title: cleanTitle,
-              description: cleanDesc,
-              studentName: state.studentName,
-              priority,
-              ...(faqMatch
-                ? {
-                    autoResolved: true,
-                    autoReplyAnswer: `Auto-reply (Focus mode): ${faqMatch.doubt.answer}`,
-                    resolutionNote: `Auto-replied via ${faqMatch.doubt.ticketCode} during Focus mode.`,
-                  }
-                : {}),
-            },
-            idempotencyKey
+          await deliverDoubtItem(queuedItem);
+          setQueuedDoubts((prev) => prev.filter((q) => q.localDoubtId !== optimisticId));
+        } catch (err) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Faculty notification server is unreachable';
+          setQueuedDoubts((prev) =>
+            prev.some((q) => q.localDoubtId === optimisticId) ? prev : [...prev, queuedItem]
           );
-
-          // Reconcile optimistic doubt ID / ticketCode / delivery status with server
-          const resolvedStatus = maxDeliveryStatus(
-            res.deliveryStatus,
-            pendingStatusMapRef.current.get(res.doubt.id)
-          );
-          setState((prev) => ({
-            ...prev,
-            doubts: prev.doubts.map((d) =>
-              d.id === optimisticId
-                ? {
-                    ...d,
-                    ...res.doubt,
-                    delivery_status: maxDeliveryStatus(d.delivery_status, resolvedStatus),
-                  }
-                : d
-            ),
-          }));
-
           setLastSubmittedTracker((prev) => {
             if (!prev || prev.doubtId !== optimisticId) return prev;
             return {
               ...prev,
-              doubtId: res.doubt.id,
-              ticketCode: res.doubt.ticketCode,
-              status: maxDeliveryStatus(prev.status, resolvedStatus),
+              queued: true,
+              sendError: message,
             };
           });
-        } catch {
-          // Offline graceful degradation — local doubt stays intact
+          showToast(
+            'Could not reach faculty server',
+            'Your doubt is saved in a retry queue and will be sent automatically when reachable.',
+            'error'
+          );
         }
       };
 
@@ -1463,6 +1684,8 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications([]);
     setActiveGoldToast(null);
     setLastSubmittedTracker(null);
+    setQueuedDoubts([]);
+    savePendingDoubtQueue([]);
     seenNotifIdsRef.current.clear();
     if (config.notify.realtimeSSE) {
       void resetServerDemo().catch(() => {});
@@ -1514,6 +1737,9 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       resetDemo,
 
       realtimeStatus,
+      retryRealtime,
+      queuedDoubtCount: queuedDoubts.length,
+      retryQueuedDoubts,
       notifications,
       unreadNotificationCount,
       activeGoldToast,
@@ -1536,6 +1762,9 @@ export const ACSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       state,
       toast,
       realtimeStatus,
+      retryRealtime,
+      queuedDoubts.length,
+      retryQueuedDoubts,
       notifications,
       unreadNotificationCount,
       activeGoldToast,

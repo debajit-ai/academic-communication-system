@@ -15,12 +15,35 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_FILE = path.resolve(__dirname, '..', 'server', 'data', 'acs-realtime-db.json');
 
-const CANDIDATE_URLS = [
-  process.env.ACS_URL,
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:4173',
-  'http://127.0.0.1:8787',
-].filter(Boolean);
+const envBaseUrl = (
+  process.env.ACS_API_BASE_URL ||
+  process.env.VITE_API_BASE_URL ||
+  process.env.ACS_URL ||
+  ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+function parseTargetUrl(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--url' && argv[i + 1]) {
+      return argv[i + 1].trim().replace(/\/+$/, '');
+    }
+    if (!argv[i].startsWith('--') && /^https?:\/\//i.test(argv[i])) {
+      return argv[i].trim().replace(/\/+$/, '');
+    }
+  }
+  return envBaseUrl || null;
+}
+
+const explicitUrl = parseTargetUrl(process.argv.slice(2));
+const CANDIDATE_URLS = explicitUrl
+  ? [explicitUrl]
+  : [
+      'http://127.0.0.1:5173',
+      'http://127.0.0.1:4173',
+      'http://127.0.0.1:8787',
+    ];
 
 async function resetServerAt(baseUrl) {
   try {

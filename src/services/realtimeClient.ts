@@ -1,3 +1,4 @@
+import { apiUrl, getApiBaseUrl } from './apiBase';
 import {
   DoubtDeliveryStatus,
   DoubtItem,
@@ -5,6 +6,8 @@ import {
   RealtimeConnectionStatus,
   RoleView,
 } from '../types/acs';
+
+export { apiUrl, getApiBaseUrl };
 
 export interface SessionRequest {
   userId: string;
@@ -51,7 +54,7 @@ async function apiJson<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     ...options,
     headers,
   });
@@ -164,6 +167,26 @@ export async function resetServerDemo(): Promise<void> {
   await apiJson<{ ok: boolean }>('/api/demo/reset', { method: 'POST' });
 }
 
+export async function warmRealtimeHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(apiUrl('/api/health'), { method: 'GET' });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function buildRealtimeEventSourceUrl(
+  channel: 'faculty' | 'student',
+  token: string
+): string {
+  const path =
+    channel === 'faculty'
+      ? `/api/events/faculty?token=${encodeURIComponent(token)}`
+      : `/api/events/student?token=${encodeURIComponent(token)}`;
+  return apiUrl(path);
+}
+
 export interface SSEConnectionHandlers {
   onStatusChange: (status: RealtimeConnectionStatus) => void;
   onConnected?: () => void;
@@ -178,6 +201,11 @@ export interface SSEConnectionHandlers {
   }) => void;
 }
 
+export function getColdStartRetryDelayMs(attempt: number): number {
+  if (attempt <= 15) return 2_000;
+  return Math.min(10_000, Math.round(2_000 * Math.pow(1.45, attempt - 15) + Math.random() * 250));
+}
+
 export function subscribeRealtimeChannel(
   endpointUrl: string,
   handlers: SSEConnectionHandlers
@@ -186,6 +214,7 @@ export function subscribeRealtimeChannel(
   let es: EventSource | null = null;
   let retryTimer: number | null = null;
   let attempt = 0;
+  let hasConnectedOnce = false;
   let lastEventId = '';
 
   const clearRetry = () => {
@@ -204,10 +233,13 @@ export function subscribeRealtimeChannel(
       return;
     }
 
-    const sep = endpointUrl.includes('?') ? '&' : '?';
+    const baseTarget = endpointUrl.startsWith('http://') || endpointUrl.startsWith('https://')
+      ? endpointUrl
+      : apiUrl(endpointUrl);
+    const sep = baseTarget.includes('?') ? '&' : '?';
     const targetUrl = lastEventId
-      ? `${endpointUrl}${sep}lastEventId=${encodeURIComponent(lastEventId)}`
-      : endpointUrl;
+      ? `${baseTarget}${sep}lastEventId=${encodeURIComponent(lastEventId)}`
+      : baseTarget;
 
     try {
       es = new EventSource(targetUrl);
@@ -218,6 +250,7 @@ export function subscribeRealtimeChannel(
 
     es.addEventListener('connected', () => {
       if (closed) return;
+      hasConnectedOnce = true;
       attempt = 0;
       handlers.onStatusChange('connected');
       handlers.onConnected?.();
@@ -293,9 +326,13 @@ export function subscribeRealtimeChannel(
       handlers.onStatusChange('offline');
       return;
     }
-    handlers.onStatusChange('reconnecting');
-    const delay = Math.min(10_000, Math.round(900 * Math.pow(1.6, attempt) + Math.random() * 350));
     attempt += 1;
+    if (!hasConnectedOnce) {
+      handlers.onStatusChange(attempt <= 3 ? 'connecting' : 'offline');
+    } else {
+      handlers.onStatusChange(attempt <= 2 ? 'reconnecting' : 'offline');
+    }
+    const delay = getColdStartRetryDelayMs(attempt);
     clearRetry();
     retryTimer = window.setTimeout(connect, delay);
   };
@@ -305,7 +342,7 @@ export function subscribeRealtimeChannel(
     attempt = 0;
     es?.close();
     es = null;
-    handlers.onStatusChange('reconnecting');
+    handlers.onStatusChange(hasConnectedOnce ? 'reconnecting' : 'connecting');
     connect();
   };
 
@@ -320,7 +357,7 @@ export function subscribeRealtimeChannel(
   window.addEventListener('online', handleOnline);
   window.addEventListener('offline', handleOffline);
 
-  handlers.onStatusChange('reconnecting');
+  handlers.onStatusChange('connecting');
   connect();
 
   return () => {

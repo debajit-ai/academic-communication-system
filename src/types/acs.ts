@@ -12,7 +12,12 @@ export type DoubtDeliveryStatus = 'sent' | 'delivered' | 'seen';
 
 export type NotificationPriority = 'normal' | 'urgent';
 
-export type RealtimeConnectionStatus = 'connected' | 'reconnecting' | 'offline' | 'disabled';
+export type RealtimeConnectionStatus =
+  | 'connecting'
+  | 'reconnecting'
+  | 'connected'
+  | 'offline'
+  | 'disabled';
 
 export interface NotificationRecord {
   id: string;

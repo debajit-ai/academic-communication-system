@@ -43,17 +43,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify({ service: 'ACS Realtime Server', api: '/api/health' }));
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+  });
+  res.end(JSON.stringify({ service: 'ACS Realtime Server', ok: true, health: '/api/health' }));
 });
 
 server.listen(PORT, HOST, () => {
   const lanUrls = getLanUrls(PORT);
+  const dataDir = process.env.DATA_DIR
+    ? path.resolve(process.env.DATA_DIR)
+    : path.resolve(__dirname, 'data');
+  const origins = process.env.ALLOWED_ORIGINS || '(localhost + LAN defaults only)';
   console.log('');
   console.log(`  [ACS Server] Listening on ${HOST}:${PORT}`);
-  console.log(`  [ACS Server] Local:  http://localhost:${PORT}`);
+  console.log(`  [ACS Server] Data dir:        ${dataDir}`);
+  console.log(`  [ACS Server] Allowed origins: ${origins}`);
+  console.log(`  [ACS Server] Local:           http://localhost:${PORT}`);
   for (const entry of lanUrls) {
-    console.log(`  [ACS Server] Wi-Fi:  ${entry.url} (${entry.adapter})`);
+    console.log(`  [ACS Server] Wi-Fi:           ${entry.url} (${entry.adapter})`);
   }
   console.log('');
 });

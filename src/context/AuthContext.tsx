@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { MOCK_AUTH_USERS } from '../data/mockData';
+import { warmRealtimeHealth } from '../services/realtimeClient';
 import { AuthState, AuthUser } from '../types/acs';
 
 const AUTH_STORAGE_KEY = 'acs_auth_state_v1';
@@ -67,6 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = (user: AuthUser) => {
     setAuth({ isAuthenticated: true, user });
+    void warmRealtimeHealth();
   };
 
   const logout = () => {

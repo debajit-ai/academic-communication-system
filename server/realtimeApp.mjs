@@ -4,11 +4,75 @@ import { fileURLToPath } from 'node:url';
 import { COURSE_FACULTY_MAP, createRealtimeStore } from './store.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_DATA_FILE = path.resolve(__dirname, 'data', 'acs-realtime-db.json');
+const DEFAULT_DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(__dirname, 'data');
+const DEFAULT_DATA_FILE = path.resolve(DEFAULT_DATA_DIR, 'acs-realtime-db.json');
 
 const VALID_CATEGORIES = new Set(['Academic Doubt', 'Grading', 'Project', 'Admin']);
 const VALID_ROLES = new Set(['student', 'faculty', 'cr']);
 const VALID_FACULTY_IDS = new Set(['fac-iyer', 'fac-menon', 'fac-deshmukh']);
+const DEV_LAN_ORIGIN_RE =
+  /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/i;
+
+function normalizeOrigin(raw) {
+  return String(raw || '').trim().replace(/\/+$/, '');
+}
+
+function buildOriginMatcher(extraAllowed = []) {
+  const fromEnv = String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  const staticAllowed = new Set([
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+    'http://127.0.0.1:4173',
+    ...fromEnv,
+    ...extraAllowed.map(normalizeOrigin).filter(Boolean),
+  ]);
+
+  const wildcardRes = Array.from(staticAllowed)
+    .filter((entry) => entry.includes('*'))
+    .map((pattern) => {
+      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^.]+');
+      return new RegExp(`^${escaped}$`, 'i');
+    });
+
+  return (originHeader) => {
+    const baseHeaders = {
+      'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, Last-Event-ID',
+      'Access-Control-Max-Age': '86400',
+      Vary: 'Origin',
+    };
+
+    if (!originHeader) {
+      return { allowed: true, headers: { ...baseHeaders, 'Access-Control-Allow-Origin': '*' } };
+    }
+
+    const normalized = normalizeOrigin(originHeader);
+    const isAllowed =
+      staticAllowed.has('*') ||
+      staticAllowed.has(normalized) ||
+      DEV_LAN_ORIGIN_RE.test(normalized) ||
+      wildcardRes.some((re) => re.test(normalized));
+
+    if (!isAllowed) {
+      return { allowed: false, headers: baseHeaders };
+    }
+
+    return {
+      allowed: true,
+      headers: {
+        ...baseHeaders,
+        'Access-Control-Allow-Origin': originHeader,
+      },
+    };
+  };
+}
 
 function base64UrlEncode(input) {
   return Buffer.from(input).toString('base64url');
@@ -47,12 +111,15 @@ function verifyToken(token, secret) {
 
 function sendJson(res, status, data, extraHeaders = {}) {
   const payload = JSON.stringify(data);
+  const corsHeaders = res.acsCorsHeaders || {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, Idempotency-Key, Last-Event-ID',
+  };
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key',
+    ...corsHeaders,
     ...extraHeaders,
   });
   res.end(payload);
@@ -107,6 +174,7 @@ export function createRealtimeApp(options = {}) {
   const rateLimitMax = options.rateLimitMax ?? 25;
   const rateLimitWindowMs = options.rateLimitWindowMs ?? 60_000;
   const heartbeatMs = options.heartbeatMs ?? 15_000;
+  const evaluateCors = buildOriginMatcher(options.allowedOrigins || []);
 
   const store = createRealtimeStore(dataFilePath);
   const secret = options.secret || store.secret;
@@ -241,7 +309,7 @@ export function createRealtimeApp(options = {}) {
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
-      'Access-Control-Allow-Origin': '*',
+      ...(res.acsCorsHeaders || { 'Access-Control-Allow-Origin': '*' }),
     });
     res.flushHeaders?.();
 
@@ -288,12 +356,15 @@ export function createRealtimeApp(options = {}) {
   const handler = async (req, res) => {
     if (!req.url) return sendJson(res, 400, { error: 'Missing URL' });
 
+    const cors = evaluateCors(req.headers.origin);
+    res.acsCorsHeaders = cors.headers;
+
+    if (req.headers.origin && !cors.allowed) {
+      return sendJson(res, 403, { error: 'Origin not allowed by CORS policy' });
+    }
+
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key',
-      });
+      res.writeHead(204, cors.headers);
       res.end();
       return;
     }

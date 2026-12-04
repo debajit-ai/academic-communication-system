@@ -46,7 +46,14 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
   onClose,
   prefill,
 }) => {
-  const { state, createDoubt, recordDeflection, toggleUpvote, lastSubmittedTracker } = useACS();
+  const {
+    state,
+    createDoubt,
+    recordDeflection,
+    toggleUpvote,
+    lastSubmittedTracker,
+    retryQueuedDoubts,
+  } = useACS();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [courseId, setCourseId] = useState<string>(state.courses[0]?.id ?? 'cs301');
@@ -138,10 +145,18 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={resetAndClose}
-      title={submittedTicket ? 'Sent. Faculty notified' : 'Ask a Doubt'}
+      title={
+        submittedTicket
+          ? lastSubmittedTracker?.queued
+            ? 'Saved in retry queue'
+            : 'Sent. Faculty notified'
+          : 'Ask a Doubt'
+      }
       description={
         submittedTicket
-          ? 'Live delivery tracking directly from the faculty channel.'
+          ? lastSubmittedTracker?.queued
+            ? 'Faculty server is currently unreachable. Will send automatically once reachable.'
+            : 'Live delivery tracking directly from the faculty channel.'
           : '3 quick steps with instant FAQ deflection.'
       }
       size="lg"
@@ -172,6 +187,24 @@ export const AskDoubtModal: React.FC<AskDoubtModalProps> = ({
             </p>
 
             {/* Live 3-step Delivery Stepper: Sent -> Delivered -> Seen by faculty */}
+            {lastSubmittedTracker?.queued && (
+              <div
+                style={{ borderRadius: tokens.radii.sm }}
+                className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+              >
+                <span>
+                  Send failed ({lastSubmittedTracker.sendError || 'Server unreachable'}). Queued for auto-retry.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void retryQueuedDoubts()}
+                  className="rounded border border-amber-400/45 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
+                >
+                  Retry now
+                </button>
+              </div>
+            )}
+
             <div className="mt-5 grid grid-cols-3 gap-2">
               {[
                 { key: 'sent', label: 'Sent', icon: Send },

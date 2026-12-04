@@ -18,7 +18,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   sectionTitle,
   onOpenCommandPalette,
 }) => {
-  const { state, realtimeStatus, liveDemoMode, setLiveDemoMode } = useACS();
+  const { state, realtimeStatus, retryRealtime, liveDemoMode, setLiveDemoMode } = useACS();
   const { theme, toggleTheme } = useTheme();
   const { openHelp } = useOnboarding();
 
@@ -26,6 +26,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const statusLabel =
     realtimeStatus === 'connected'
       ? 'Live'
+      : realtimeStatus === 'connecting'
+      ? 'Connecting...'
       : realtimeStatus === 'reconnecting'
       ? 'Reconnecting'
       : realtimeStatus === 'offline'
@@ -35,6 +37,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const statusDotClass =
     realtimeStatus === 'connected'
       ? 'bg-emerald-400'
+      : realtimeStatus === 'connecting'
+      ? 'animate-pulse bg-[#A78BFA]'
       : realtimeStatus === 'reconnecting'
       ? 'animate-pulse bg-[#FFD54A]'
       : 'bg-red-400';
@@ -54,7 +58,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           {sectionTitle}
         </span>
 
-        {/* Faculty Live / Reconnecting Realtime Indicator */}
+        {/* Faculty Live / Connecting / Offline Realtime Indicator */}
         {isFaculty && config.notify.realtimeSSE && statusLabel && (
           <span
             role="status"
@@ -65,6 +69,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`} />
             <span>{statusLabel}</span>
+            {realtimeStatus === 'offline' && (
+              <button
+                type="button"
+                onClick={retryRealtime}
+                className="ml-1 rounded px-1.5 py-0.2 text-[10px] font-semibold text-[#A78BFA] transition hover:bg-[#8B5CF6]/15 hover:text-[#C4B5FD]"
+              >
+                Retry
+              </button>
+            )}
           </span>
         )}
       </div>

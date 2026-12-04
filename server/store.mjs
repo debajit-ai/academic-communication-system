@@ -21,21 +21,29 @@ export function createRealtimeStore(dataFilePath) {
   fs.mkdirSync(dir, { recursive: true });
 
   const secretPath = path.join(dir, 'acs-session.secret');
-  let secret = process.env.ACS_AUTH_SECRET || '';
+  const isProduction = process.env.NODE_ENV === 'production';
+  let secret = (process.env.ACS_SESSION_SECRET || process.env.ACS_AUTH_SECRET || '').trim();
   if (!secret) {
-    try {
-      if (fs.existsSync(secretPath)) {
-        secret = fs.readFileSync(secretPath, 'utf8').trim();
-      }
-    } catch {
-      // ignore
-    }
-    if (!secret) {
+    if (isProduction) {
+      console.warn(
+        '[ACS Server] WARNING: ACS_SESSION_SECRET is not set in production; using an ephemeral random secret.'
+      );
       secret = crypto.randomBytes(32).toString('hex');
+    } else {
       try {
-        fs.writeFileSync(secretPath, secret, 'utf8');
+        if (fs.existsSync(secretPath)) {
+          secret = fs.readFileSync(secretPath, 'utf8').trim();
+        }
       } catch {
-        // ignore if read-only
+        // ignore
+      }
+      if (!secret) {
+        secret = crypto.randomBytes(32).toString('hex');
+        try {
+          fs.writeFileSync(secretPath, secret, 'utf8');
+        } catch {
+          // ignore if read-only
+        }
       }
     }
   }

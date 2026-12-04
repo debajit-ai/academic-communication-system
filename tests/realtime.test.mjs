@@ -493,3 +493,75 @@ test('Part 3: PATCH /api/doubts/:id syncs faculty resolution & notifies student 
     await srv.close();
   }
 });
+
+
+test('Deploy CORS preflight allows configured origins, rejects unknown origins, and sets SSE anti-buffering headers', async () => {
+  const allowedOrigin = 'https://acs-class-demo.vercel.app';
+  const srv = await startTestServer({
+    allowedOrigins: [allowedOrigin],
+  });
+
+  try {
+    // 1. Allowed preflight OPTIONS
+    const preflightOk = await fetch(`${srv.baseUrl}/api/doubts`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: allowedOrigin,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'Authorization, Content-Type, Idempotency-Key',
+      },
+    });
+    assert.equal(preflightOk.status, 204);
+    assert.equal(preflightOk.headers.get('access-control-allow-origin'), allowedOrigin);
+    assert.match(preflightOk.headers.get('access-control-allow-methods') || '', /POST/);
+    assert.match(preflightOk.headers.get('access-control-allow-methods') || '', /PATCH/);
+    assert.match(preflightOk.headers.get('access-control-allow-headers') || '', /Last-Event-ID/i);
+    assert.match(preflightOk.headers.get('access-control-allow-headers') || '', /Idempotency-Key/i);
+
+    // 2. Unknown third-party origin rejected
+    const preflightDenied = await fetch(`${srv.baseUrl}/api/doubts`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://untrusted-site.example.com',
+        'Access-Control-Request-Method': 'POST',
+      },
+    });
+    assert.equal(preflightDenied.status, 403);
+    assert.equal(preflightDenied.headers.get('access-control-allow-origin'), null);
+
+    // 3. Health + SSE headers check for configured origin
+    const healthRes = await fetch(`${srv.baseUrl}/api/health`, {
+      headers: { Origin: allowedOrigin },
+    });
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get('access-control-allow-origin'), allowedOrigin);
+
+    const token = await getToken(srv.baseUrl, {
+      userId: 'fac-iyer',
+      name: 'Dr. Meenakshi Iyer',
+      role: 'faculty',
+      facultyId: 'fac-iyer',
+    });
+
+    const sseHeaders = await new Promise((resolve, reject) => {
+      const req = http.get(
+        `${srv.baseUrl}/api/events/faculty?token=${encodeURIComponent(token)}`,
+        { headers: { Origin: allowedOrigin } },
+        (res) => {
+          resolve({ status: res.statusCode, headers: res.headers });
+          res.destroy();
+          req.destroy();
+        }
+      );
+      req.on('error', (err) => {
+        if (err && err.code !== 'ECONNRESET') reject(err);
+      });
+    });
+    assert.equal(sseHeaders.status, 200);
+    assert.equal(sseHeaders.headers['access-control-allow-origin'], allowedOrigin);
+    assert.equal(sseHeaders.headers['cache-control'], 'no-cache, no-transform');
+    assert.equal(sseHeaders.headers['x-accel-buffering'], 'no');
+  } finally {
+    await srv.close();
+  }
+});

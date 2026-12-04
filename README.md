@@ -16,10 +16,56 @@
 
 ```bash
 npm install
-npm run dev      # Starts Vite dev server at http://localhost:5173
-npm run build    # Runs tsc --noEmit and builds production chunks into dist/
-npm run preview  # Previews production build locally
+npm run dev        # Starts Vite + integrated SSE API on 0.0.0.0:5173 (prints Wi-Fi LAN URL)
+npm run build      # Runs tsc --noEmit and builds production chunks into dist/
+npm run preview    # Previews dist/ + integrated SSE API on 0.0.0.0:4173
+npm run server     # Standalone realtime SSE + API server (0.0.0.0:8787; serves dist/ if built)
+npm run test       # Runs backend SSE/notification integration tests
+npm run demo:fire  # 5s countdown, then sends a fake urgent student doubt to Faculty (CS301)
+npm run demo:reset # Clears live demo notifications/doubts between rehearsals
 ```
+
+---
+
+## Class Demo Checklist
+
+Keep this open right before going on stage in front of the class:
+
+- **1. Start & Verify Locally**
+  - Run `npm run demo:reset` to clear any earlier rehearsal state.
+  - Start the app with `npm run dev` (or `npm run build && npm run preview`).
+  - Copy the printed **Wi-Fi URL** from the terminal (for example `http://192.168.x.x:5173`). Local fallback: `http://localhost:5173`.
+- **2. Set Up Two Devices (or Two Browser Windows)**
+  - **Projector / Faculty laptop**: Open `<URL>/login`, pick **Faculty** -> **Demo access** -> **Continue** (or sign in as `m.iyer@cse.univ.edu` / `acs-faculty-2026`).
+  - In the Faculty top bar, turn **Live Demo** **ON** (enlarges the gold toast text and glow for the back row) and check that the header shows **`Live`** (green dot).
+  - **Student phone / second window**: Open `<URL>/login`, pick **Student** -> **Demo access** -> **Continue** (or `aarav.sharma@cse.univ.edu` / `acs-student-2026`; optional CR demo: `rohan.aggarwal@cse.univ.edu` / `acs-rep-2026`).
+  - *(Note: session role is stored per tab via `sessionStorage`, so you can also keep Student and Faculty in two tabs side-by-side without logging each other out.)*
+- **3. Rehearse & Trigger**
+  - Option A (from another device/tab): Student clicks **Ask a Doubt**, asks a CS301 question (or marks **Urgent** / **Grading**), submits, and shows the live **Sent → Delivered → Seen by faculty** tracker updating when Faculty responds/acknowledges.
+  - Option B (solo rehearsal trigger): Run `npm run demo:fire` in a second terminal — switch back to the Faculty window during the 5-second countdown to watch the gold toast, chime, `(N) ACS` tab badge, and pulsing `NEW` Triage Card arrive live.
+  - Between practice runs, run `npm run demo:reset`.
+- **4. Switch Off 3D Flags If the Laptop Lags**
+  - Instant browser toggle (no rebuild needed — open DevTools Console on the page, run, and reload):
+    ```js
+    localStorage.setItem('acs_feature_flags_v1', JSON.stringify({
+      fx: {
+        landing3D: false,
+        landingParticles: false,
+        landingCenterpiece: false,
+        landingPostProcessing: false,
+        login3D: false,
+        workspaceAmbient3D: false,
+        cardTilt3D: false,
+        bell3D: false
+      }
+    }));
+    ```
+    Reset overrides anytime with `localStorage.removeItem('acs_feature_flags_v1')`.
+  - Code-level defaults live in `src/config/acsConfig.ts` (`DEFAULT_ACS_CONFIG.fx`). Low-FPS dashboards (`WorkspaceAmbient3D`, `CalmNetworkScene`) also auto-disable 3D via `PerformanceMonitor`, and OS **Reduce motion** disables animations automatically.
+- **5. If Campus Wi-Fi Blocks Device-to-Device Traffic**
+  - **Windows Firewall**: Allow `Node.js` / TCP port `5173` (or `4173` / `8787`) on Private/Domain networks.
+  - **Campus AP Isolation**: Many university Wi-Fi networks block peer-to-peer LAN connections between laptops/phones. If the second device cannot open `http://192.168.x.x:5173`, switch both devices onto a phone **mobile hotspot** and check the newly printed Wi-Fi IP, **or** open two windows (normal + Incognito/side-by-side tab) on the presenter laptop at `http://localhost:5173`.
+  - **Drop recovery**: If Wi-Fi drops briefly, the Faculty top bar switches to **`Reconnecting`** or **`Offline`** and automatically catches up missed unread notifications once **`Live`** returns.
 
 ---
 

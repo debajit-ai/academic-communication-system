@@ -43,7 +43,7 @@ export const MobileBottomNav: React.FC = () => {
               end={item.end}
               style={{ borderRadius: tokens.radii.sm }}
               className={({ isActive }) =>
-                `acs-focus-ring relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-medium transition ${
+                `acs-focus-ring relative flex min-h-[44px] flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-medium transition ${
                   isActive
                     ? 'text-[var(--ws-accent-text)]'
                     : 'text-[var(--ws-text-muted)]'

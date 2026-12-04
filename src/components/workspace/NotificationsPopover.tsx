@@ -168,7 +168,7 @@ export const NotificationsPopover: React.FC = () => {
         }
         aria-expanded={open}
         style={{ borderRadius: tokens.radii.sm }}
-        className={`acs-focus-ring group relative flex h-8 w-8 items-center justify-center border transition ${
+        className={`acs-focus-ring group relative flex h-11 w-11 items-center justify-center border transition sm:h-8 sm:w-8 ${
           hasGoldUnread
             ? 'border-[var(--acs-gold-border)] bg-[var(--acs-gold-surface)] text-[var(--acs-gold-text)] shadow-[0_0_16px_var(--acs-gold-glow)]'
             : 'border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-secondary)] hover:border-[var(--ws-border-strong)] hover:text-[var(--ws-text)]'
@@ -203,7 +203,7 @@ export const NotificationsPopover: React.FC = () => {
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
             style={{ borderRadius: tokens.radii.md }}
-            className="absolute right-0 mt-2 w-80 overflow-hidden border border-[var(--ws-border-strong)] bg-[var(--ws-elevated)] shadow-2xl shadow-black/30 backdrop-blur-xl sm:w-96"
+            className="fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] z-[55] w-auto overflow-hidden border border-[var(--ws-border-strong)] bg-[var(--ws-elevated)] shadow-2xl shadow-black/30 backdrop-blur-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96"
           >
             <div className="flex items-center justify-between border-b border-[var(--ws-border)] px-4 py-3">
               <div className="flex items-center gap-2">
@@ -270,7 +270,7 @@ export const NotificationsPopover: React.FC = () => {
                               setOpen(false);
                               navigate(`/app/doubts?id=${encodeURIComponent(notif.doubt_id)}`);
                             }}
-                            className="rounded-md bg-gradient-to-r from-[#FFD54A] to-[#F5B700] px-2 py-0.5 text-[10px] font-bold text-[#171204]"
+                            className="inline-flex min-h-[36px] items-center rounded-md bg-gradient-to-r from-[#FFD54A] to-[#F5B700] px-2.5 py-1 text-[11px] font-bold text-[#171204] sm:min-h-0 sm:px-2 sm:py-0.5 sm:text-[10px]"
                           >
                             Open
                           </button>
@@ -281,7 +281,7 @@ export const NotificationsPopover: React.FC = () => {
                               setOpen(false);
                               navigate(`/app?replyDoubtId=${encodeURIComponent(notif.doubt_id)}`);
                             }}
-                            className="rounded-md border border-[var(--acs-gold-border)] px-2 py-0.5 text-[10px] font-semibold text-[var(--acs-gold-text)]"
+                            className="inline-flex min-h-[36px] items-center rounded-md border border-[var(--acs-gold-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--acs-gold-text)] sm:min-h-0 sm:px-2 sm:py-0.5 sm:text-[10px]"
                           >
                             Reply
                           </button>

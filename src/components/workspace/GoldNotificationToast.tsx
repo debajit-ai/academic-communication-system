@@ -54,10 +54,10 @@ export const GoldNotificationToast: React.FC = () => {
         animate={{ opacity: 1, x: 0, scale: 1 }}
         exit={reducedMotion ? undefined : { opacity: 0, x: 48, scale: 0.96 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        className={`fixed right-4 top-16 z-[60] sm:right-6 ${
+        className={`fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] z-[60] sm:inset-x-auto sm:right-6 sm:top-16 ${
           liveDemoMode
-            ? 'w-[min(94vw,35rem)]'
-            : 'w-[min(92vw,25rem)]'
+            ? 'w-auto sm:w-[min(94vw,35rem)]'
+            : 'w-auto sm:w-[min(92vw,25rem)]'
         }`}
       >
         {/* Outer Gold Gradient Border Frame */}
@@ -144,7 +144,7 @@ export const GoldNotificationToast: React.FC = () => {
                   type="button"
                   onClick={dismissGoldToast}
                   aria-label="Dismiss gold notification"
-                  className={`acs-focus-ring rounded-lg p-1 transition ${
+                  className={`acs-focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1 transition sm:min-h-0 sm:min-w-0 ${
                     isLight
                       ? 'text-[#6E5616] hover:bg-[#F5B700]/15 hover:text-[#1A1405]'
                       : 'text-zinc-400 hover:bg-white/10 hover:text-white'
@@ -182,8 +182,8 @@ export const GoldNotificationToast: React.FC = () => {
                   style={{ borderRadius: tokens.radii.sm }}
                   className={`acs-focus-ring inline-flex items-center justify-center gap-1.5 font-semibold transition ${
                     liveDemoMode
-                      ? 'min-h-[42px] px-4 py-2 text-sm'
-                      : 'min-h-[32px] px-3 py-1.5 text-xs'
+                      ? 'min-h-[44px] px-4 py-2 text-sm'
+                      : 'min-h-[44px] px-3.5 py-2 text-xs sm:min-h-[32px] sm:px-3 sm:py-1.5'
                   } bg-gradient-to-r from-[#FFD54A] via-[#F5B700] to-[#FFB300] text-[#171204] shadow-[0_4px_18px_rgba(245,183,0,0.35)] hover:brightness-105`}
                 >
                   <ExternalLink className={liveDemoMode ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
@@ -196,8 +196,8 @@ export const GoldNotificationToast: React.FC = () => {
                   style={{ borderRadius: tokens.radii.sm }}
                   className={`acs-focus-ring inline-flex items-center justify-center gap-1.5 border font-semibold transition ${
                     liveDemoMode
-                      ? 'min-h-[42px] px-4 py-2 text-sm'
-                      : 'min-h-[32px] px-3 py-1.5 text-xs'
+                      ? 'min-h-[44px] px-4 py-2 text-sm'
+                      : 'min-h-[44px] px-3.5 py-2 text-xs sm:min-h-[32px] sm:px-3 sm:py-1.5'
                   } ${
                     isLight
                       ? 'border-[#D99B00]/60 bg-[#F5B700]/15 text-[#7A4900] hover:bg-[#F5B700]/25'

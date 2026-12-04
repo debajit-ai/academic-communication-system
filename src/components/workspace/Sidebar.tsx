@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BarChart3,
   BookOpen,
@@ -7,13 +8,17 @@ import {
   Home,
   Keyboard,
   Layers,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   ScrollText,
   Settings,
+  Sun,
+  X,
 } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
 import { useACS } from '../../context/ACSContext';
+import { useTheme } from '../../context/ThemeContext';
 import { tokens } from '../../design-system/tokens';
 import { RoleView } from '../../types/acs';
 
@@ -111,7 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         collapsed ? 'w-[68px]' : 'w-56'
       }`}
     >
-      <div className="sticky top-0 flex h-screen flex-col justify-between px-3 py-4">
+      <div className="sticky top-0 flex h-[100dvh] flex-col justify-between px-3 py-4">
         <div className="space-y-6">
           <div
             className={`flex items-center ${
@@ -232,5 +237,154 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
     </aside>
+  );
+};
+
+interface MobileNavDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onOpenShortcuts: () => void;
+}
+
+export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
+  isOpen,
+  onClose,
+  onOpenShortcuts,
+}) => {
+  const { state } = useACS();
+  const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  const activeFaculty =
+    state.faculty.find((f) => f.id === state.activeFacultyId) ?? state.faculty[0];
+  const openDoubts = state.doubts.filter(
+    (d) => d.courseId === activeFaculty.courseId && d.status === 'open'
+  ).length;
+  const pendingDigests = state.digests.filter((d) =>
+    state.role === 'faculty'
+      ? d.facultyId === activeFaculty.id && d.status === 'pending'
+      : d.status === 'pending'
+  ).length;
+
+  const navItems = getNavItemsForRole(state.role, { openDoubts, pendingDigests });
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div role="dialog" aria-modal="true" aria-label="Workspace navigation" className="fixed inset-0 z-50 flex md:hidden">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: tokens.motion.ui.duration }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+          />
+
+          <motion.aside
+            initial={{ x: '-100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
+            className="relative z-10 flex h-[100dvh] w-[min(82vw,18.5rem)] flex-col justify-between border-r border-[var(--ws-border-strong)] bg-[var(--ws-sidebar)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-2xl"
+          >
+            <div className="space-y-5">
+              <div className="flex items-center justify-between">
+                <Link
+                  to="/"
+                  onClick={onClose}
+                  className="acs-focus-ring flex items-center gap-2.5 rounded-[12px]"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#8B5CF6]/45 bg-[#8B5CF6]/15">
+                    <Layers className="h-4 w-4 text-[var(--ws-accent-strong)]" />
+                  </div>
+                  <span className="font-display text-sm font-semibold text-[var(--ws-text)]">
+                    ACS Workspace
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close navigation menu"
+                  className="acs-focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--ws-text-muted)] hover:bg-[var(--ws-hover)] hover:text-[var(--ws-text)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <nav className="space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.id}
+                      to={item.to}
+                      end={item.end}
+                      onClick={onClose}
+                      style={{ borderRadius: tokens.radii.sm }}
+                      className={({ isActive }) =>
+                        `acs-focus-ring flex min-h-[44px] items-center justify-between px-3 py-2 text-sm font-medium transition ${
+                          isActive
+                            ? 'bg-[#8B5CF6]/15 text-[var(--ws-text)] ring-1 ring-inset ring-[#8B5CF6]/35'
+                            : 'text-[var(--ws-text-secondary)] hover:bg-[var(--ws-hover)] hover:text-[var(--ws-text)]'
+                        }`
+                      }
+                    >
+                      <span className="flex items-center gap-3">
+                        <Icon className="h-4 w-4 shrink-0 text-[#8B5CF6]" />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="rounded-full bg-[#8B5CF6]/15 px-2 py-0.5 font-mono text-[11px] text-[var(--ws-accent-text)]">
+                          {item.badge}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                style={{ borderRadius: tokens.radii.sm }}
+                className="acs-focus-ring flex min-h-[44px] w-full items-center justify-between border border-[var(--ws-border)] px-3 py-2 text-xs text-[var(--ws-text-secondary)]"
+              >
+                <span className="flex items-center gap-2.5">
+                  {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  <span>{theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenShortcuts();
+                }}
+                style={{ borderRadius: tokens.radii.sm }}
+                className="acs-focus-ring flex min-h-[44px] w-full items-center justify-between border border-[var(--ws-border)] px-3 py-2 text-xs text-[var(--ws-text-muted)]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Keyboard className="h-4 w-4" />
+                  <span>Shortcuts</span>
+                </span>
+                <span className="font-mono text-[10px]">?</span>
+              </button>
+            </div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
   );
 };

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { motion, type HTMLMotionProps } from 'framer-motion';
+import { useHoverCapable } from '../../hooks/useHoverCapable';
 
 interface MagneticButtonProps
   extends Omit<HTMLMotionProps<'button'>, 'children' | 'ref'> {
@@ -19,11 +20,13 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
   type = 'button',
   ...rest
 }) => {
+  const hoverCapable = useHoverCapable();
   const btnRef = useRef<HTMLButtonElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const magneticActive = !reducedMotion && hoverCapable;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (reducedMotion || !btnRef.current) return;
+    if (!magneticActive || !btnRef.current) return;
     const rect = btnRef.current.getBoundingClientRect();
     const relX = (e.clientX - rect.left) / rect.width - 0.5;
     const relY = (e.clientY - rect.top) / rect.height - 0.5;
@@ -46,7 +49,7 @@ export const MagneticButton: React.FC<MagneticButtonProps> = ({
       onClick={onClick}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      animate={reducedMotion ? undefined : { x: offset.x, y: offset.y }}
+      animate={magneticActive ? { x: offset.x, y: offset.y } : undefined}
       whileTap={reducedMotion ? undefined : { scale: 0.97 }}
       transition={{ type: 'spring', stiffness: 320, damping: 22, mass: 0.4 }}
       className={`acs-focus-ring group inline-flex h-12 items-center justify-center gap-2.5 rounded-[12px] px-7 text-sm font-medium tracking-[-0.01em] transition-colors duration-200 select-none ${styles} ${className}`}

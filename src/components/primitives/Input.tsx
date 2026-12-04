@@ -68,7 +68,7 @@ export const Input: React.FC<InputProps> = ({
               transition: `border-color ${tokens.motion.ui.css}, box-shadow ${tokens.motion.ui.css}`,
               ...style,
             }}
-            className={`acs-focus-ring peer h-14 w-full border bg-[rgba(12,12,15,0.85)] pt-5 pb-1.5 text-sm text-white placeholder-transparent ${
+            className={`acs-focus-ring peer h-14 w-full border bg-[rgba(12,12,15,0.85)] pt-5 pb-1.5 text-base text-white placeholder-transparent sm:text-sm ${
               error
                 ? 'border-red-500/60 focus:border-red-400'
                 : 'border-white/[0.08] hover:border-white/[0.16] focus:border-[#8B5CF6]'
@@ -84,7 +84,7 @@ export const Input: React.FC<InputProps> = ({
             } origin-left select-none ${
               isFloatingUp
                 ? 'top-2 text-[11px] font-medium text-[#C4B5FD]'
-                : 'top-1/2 -translate-y-1/2 text-sm text-zinc-400'
+                : 'top-1/2 -translate-y-1/2 text-base text-zinc-400 sm:text-sm'
             } ${error && isFloatingUp ? 'text-red-300' : ''}`}
           >
             {label}

@@ -13,7 +13,10 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { BrandedLoader } from '../components/landing/BrandedLoader';
-import { FloatingGlassPanels } from '../components/landing/FloatingGlassPanels';
+import {
+  FloatingGlassPanels,
+  HeroShowcaseCardsCompact,
+} from '../components/landing/FloatingGlassPanels';
 import { MagneticButton } from '../components/landing/MagneticButton';
 import { PillarCard3D } from '../components/landing/PillarCard3D';
 import { RolePreviewShowcase } from '../components/landing/RolePreviewShowcase';
@@ -44,7 +47,7 @@ export const LandingPage: React.FC = () => {
   const lenisRef = useRef<Lenis | null>(null);
 
   const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
   );
   const [navScrolled, setNavScrolled] = useState(false);
   const [tabHidden, setTabHidden] = useState(() =>
@@ -71,7 +74,7 @@ export const LandingPage: React.FC = () => {
   });
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 768);
+    const onResize = () => setIsMobile(window.innerWidth < 1024);
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -238,7 +241,7 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <PageTransition className="relative min-h-screen bg-[#050508] text-white">
+    <PageTransition className="relative min-h-[100dvh] bg-[#050508] text-white">
       {/* Very faint blue-violet radial atmosphere behind the right-side scene */}
       <div
         aria-hidden="true"
@@ -281,20 +284,20 @@ export const LandingPage: React.FC = () => {
 
       {/* Minimal Sticky Navbar (transparent -> backdrop blur on scroll) */}
       <header
-        className={`fixed inset-x-0 top-0 z-40 transition-all duration-200 ${
+        className={`fixed inset-x-0 top-0 z-40 pt-[env(safe-area-inset-top)] transition-all duration-200 ${
           navScrolled
             ? 'border-b border-white/[0.08] bg-[#050508]/75 backdrop-blur-xl'
             : 'border-b border-transparent bg-transparent'
         }`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-8 sm:py-4 2xl:max-w-[1440px]">
           <button
             type="button"
             onClick={() =>
               window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
             }
             aria-label="Scroll to top"
-            className="acs-focus-ring flex items-center gap-3 rounded-[12px] text-left transition hover:opacity-90"
+            className="acs-focus-ring flex min-h-[44px] items-center gap-3 rounded-[12px] text-left transition hover:opacity-90 sm:min-h-0"
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-[10px] border border-[#8B5CF6]/45 bg-[#8B5CF6]/15">
               <Layers className="h-4 w-4 text-[#A78BFA]" />
@@ -311,7 +314,7 @@ export const LandingPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/login')}
-            className="acs-focus-ring rounded-[10px] px-4 py-2 text-xs font-medium text-zinc-300 transition duration-200 hover:bg-white/[0.06] hover:text-white"
+            className="acs-focus-ring inline-flex min-h-[44px] items-center rounded-[10px] px-4 py-2 text-xs font-medium text-zinc-300 transition duration-200 hover:bg-white/[0.06] hover:text-white sm:min-h-0"
           >
             Login
           </button>
@@ -321,8 +324,8 @@ export const LandingPage: React.FC = () => {
       {/* Scroll-Driven 6-Section Story */}
       <div ref={containerRef} className="relative z-10">
         {/* 1. HERO (Text strictly on left; scene masked clear on left 45%) */}
-        <section className="relative flex min-h-[100svh] flex-col px-6 pt-28 pb-72 sm:px-8 sm:pt-32 lg:pt-28 lg:pb-20">
-          <div className="mx-auto my-auto w-full max-w-7xl">
+        <section className="relative flex min-h-[100dvh] flex-col px-5 pt-[calc(6.5rem+env(safe-area-inset-top))] pb-14 sm:px-8 sm:pt-32 lg:pt-28 lg:pb-20">
+          <div className="mx-auto my-auto w-full max-w-7xl 2xl:max-w-[1440px]">
             <div className="mx-auto max-w-xl text-center lg:mx-0 lg:max-w-[44vw] lg:text-left">
               <motion.div
                 initial={reducedMotion ? false : { opacity: 0, y: 10 }}
@@ -333,13 +336,13 @@ export const LandingPage: React.FC = () => {
                 <span className="rounded-md border border-[#8B5CF6]/45 bg-[#8B5CF6]/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.12em] text-[#DDD6FE]">
                   ACS
                 </span>
-                <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#A78BFA]/90">
+                <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#A78BFA]/90 sm:text-[11px] sm:tracking-[0.22em]">
                   ACADEMIC COMMUNICATION SYSTEM
                 </span>
               </motion.div>
 
               <h1
-                style={{ fontSize: 'clamp(40px, 5.4vw, 88px)' }}
+                style={{ fontSize: 'clamp(36px, 5.4vw, 88px)' }}
                 className="mt-6 font-hero font-medium tracking-[-0.035em] leading-[1] text-white"
               >
                 <SplitLine
@@ -392,6 +395,8 @@ export const LandingPage: React.FC = () => {
                 </MagneticButton>
               </motion.div>
             </div>
+
+            <HeroShowcaseCardsCompact />
           </div>
 
           {/* Subtle Scroll Indicator */}
@@ -414,10 +419,10 @@ export const LandingPage: React.FC = () => {
         {/* 2. THE PROBLEM */}
         <section
           id="problem"
-          className="flex min-h-[95vh] flex-col items-center justify-center px-6 py-32 text-center sm:px-8"
+          className="flex min-h-[95dvh] flex-col items-center justify-center px-5 py-24 text-center sm:px-8 sm:py-32"
         >
           <h2
-            style={{ fontSize: 'clamp(44px, 6.4vw, 96px)' }}
+            style={{ fontSize: 'clamp(40px, 6.4vw, 96px)' }}
             className="font-hero font-medium tracking-[-0.035em] leading-[1] text-white [text-wrap:balance] drop-shadow-[0_12px_40px_rgba(0,0,0,0.85)]"
           >
             <SplitLine mode="inView" delay={0.04} reducedMotion={reducedMotion}>
@@ -430,15 +435,15 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* 3. THE SHIFT (Left-aligned statement over dark readability mask, clear of right cards & focal node) */}
-        <section className="relative flex min-h-[100svh] flex-col px-6 pt-28 pb-72 sm:px-8 lg:pt-24 lg:pb-24">
+        <section className="relative flex min-h-[100dvh] flex-col px-5 py-24 sm:px-8 sm:pt-28 lg:pt-24 lg:pb-24">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-[#050508]/95 via-[#050508]/80 to-transparent md:hidden"
           />
-          <div className="relative z-10 mx-auto w-full max-w-7xl lg:my-auto">
+          <div className="relative z-10 mx-auto my-auto w-full max-w-7xl 2xl:max-w-[1440px]">
             <div className="mx-auto max-w-lg text-center lg:mx-0 lg:max-w-[38vw] lg:text-left">
               <h2
-                style={{ fontSize: 'clamp(36px, 4.6vw, 72px)' }}
+                style={{ fontSize: 'clamp(34px, 4.6vw, 72px)' }}
                 className="font-hero font-medium tracking-[-0.035em] leading-[1] text-white"
               >
                 <SplitLine mode="inView" delay={0.04} reducedMotion={reducedMotion}>
@@ -456,7 +461,7 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* 4. THREE PILLARS */}
-        <section className="flex min-h-[92vh] flex-col items-center justify-center px-6 py-32 sm:px-8">
+        <section className="flex min-h-[92dvh] flex-col items-center justify-center px-5 py-24 sm:px-8 sm:py-32">
           <div className="mx-auto w-full max-w-5xl space-y-12">
             <div className="text-center">
               <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#A78BFA]/85">
@@ -499,7 +504,7 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* 5. FOR EVERYONE */}
-        <section className="flex min-h-[92vh] flex-col items-center justify-center px-6 py-32 text-center sm:px-8">
+        <section className="flex min-h-[92dvh] flex-col items-center justify-center px-5 py-24 text-center sm:px-8 sm:py-32">
           <div className="mx-auto w-full max-w-4xl space-y-12">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#A78BFA]/85">
@@ -523,7 +528,7 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* 6. FINAL CTA (Symmetrical Portal composition with protected center island) */}
-        <section className="relative flex min-h-[100svh] flex-col items-center justify-center px-6 py-32 text-center sm:px-8">
+        <section className="relative flex min-h-[100dvh] flex-col items-center justify-center px-5 py-24 text-center sm:px-8 sm:py-32">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute left-1/2 top-1/2 h-[380px] w-[580px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(5,5,8,0.96)_0%,rgba(5,5,8,0.88)_52%,rgba(5,5,8,0)_76%)]"
@@ -568,8 +573,8 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* Tiny Footer */}
-        <footer className="relative z-10 border-t border-white/[0.06] bg-[#050508]/80 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-5 text-xs sm:px-8">
+        <footer className="relative z-10 border-t border-white/[0.06] bg-[#050508]/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 text-xs sm:px-8 2xl:max-w-[1440px]">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="font-hero font-bold text-white">ACS</span>
               <span className="text-zinc-400">Academic Communication System</span>

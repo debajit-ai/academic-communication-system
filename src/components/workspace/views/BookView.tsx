@@ -138,7 +138,7 @@ export const BookView: React.FC = () => {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ws-text)]">
+            <h1 className="acs-heading-fluid font-semibold text-[var(--ws-text)]">
               Book cabin hours
             </h1>
             <TipDot
@@ -200,8 +200,8 @@ export const BookView: React.FC = () => {
         </div>
       </div>
 
-      {/* Week Strip */}
-      <div data-tour="book-week-strip" className="grid grid-cols-5 gap-2">
+      {/* Week Strip (horizontally scrollable snap on tight phones, 5-up grid >= sm) */}
+      <div data-tour="book-week-strip" className="grid grid-cols-5 gap-1.5 sm:gap-2">
         {WEEK_DAYS.map((day) => {
           const active = selectedDay === day.id;
           const openCount = state.slots.filter(
@@ -217,7 +217,7 @@ export const BookView: React.FC = () => {
               type="button"
               onClick={() => setSelectedDay(day.id)}
               style={{ borderRadius: tokens.radii.md }}
-              className={`acs-focus-ring flex flex-col items-center border py-3 transition duration-200 ${
+              className={`acs-focus-ring flex min-h-[56px] flex-col items-center justify-center border px-1 py-2.5 transition duration-200 sm:py-3 ${
                 active
                   ? 'border-[#8B5CF6] bg-[#8B5CF6]/15 text-[var(--ws-text)]'
                   : 'border-[var(--ws-border)] bg-[var(--ws-surface)] text-[var(--ws-text-secondary)] hover:border-[var(--ws-border-strong)]'

@@ -19,6 +19,7 @@ import { useSearchParams } from 'react-router-dom';
 import { config } from '../../../config/acsConfig';
 import { useACS } from '../../../context/ACSContext';
 import { tokens } from '../../../design-system/tokens';
+import { useHoverCapable } from '../../../hooks/useHoverCapable';
 import { usePrefersReducedMotion } from '../../../hooks/usePrefersReducedMotion';
 import {
   CabinStatus,
@@ -82,6 +83,7 @@ export const FacultyHome: React.FC = () => {
     updateFacultySlotCap,
   } = useACS();
   const reducedMotion = usePrefersReducedMotion();
+  const hoverCapable = useHoverCapable();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeFaculty =
@@ -282,7 +284,7 @@ export const FacultyHome: React.FC = () => {
       {/* Top Availability Control & Focus Mode */}
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ws-text)]">
+          <h1 className="acs-heading-fluid font-semibold text-[var(--ws-text)]">
             {getTimeOfDayGreeting()}, {activeFaculty.name}
           </h1>
           <p className="mt-1 text-sm text-[var(--ws-text-secondary)]">
@@ -365,12 +367,15 @@ export const FacultyHome: React.FC = () => {
               description="Press j / k to move across cards, e to reply, or f to convert a doubt to FAQ."
             />
           </div>
-          <span className="hidden font-mono text-[11px] text-[var(--ws-text-muted)] sm:inline">
+          <span className="font-mono text-[11px] text-[var(--ws-text-muted)] lg:hidden">
+            Swipe columns · tap cards to triage
+          </span>
+          <span className="hidden font-mono text-[11px] text-[var(--ws-text-muted)] lg:inline">
             j/k navigate · e answer · f convert to FAQ
           </span>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="-mx-3.5 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-3.5 pb-2 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0">
           {COLUMNS.map((col) => {
             const colItems = orderedBoardDoubts.byCol[col.id];
             const pausedByFocus = isFocusMode && col.id !== 'urgent';
@@ -391,7 +396,7 @@ export const FacultyHome: React.FC = () => {
                   if (droppedId) moveDoubtBucket(droppedId, col.id);
                 }}
                 style={{ borderRadius: tokens.radii.lg }}
-                className={`flex min-h-[260px] flex-col border p-4 transition duration-200 ${
+                className={`flex min-h-[260px] w-[84vw] max-w-[340px] shrink-0 snap-start flex-col border p-4 transition duration-200 lg:w-auto lg:max-w-none ${
                   isDropTarget
                     ? 'border-[#8B5CF6] bg-[#8B5CF6]/[0.08]'
                     : 'border-[var(--ws-border)] bg-[var(--ws-surface)]'
@@ -442,7 +447,7 @@ export const FacultyHome: React.FC = () => {
                           maxTiltDeg={2.8}
                           liftPx={2}
                           glowAccent={isGoldHighlighted ? 'gold' : 'violet'}
-                          draggable
+                          draggable={hoverCapable}
                           onDragStart={(e) => {
                             e.dataTransfer.setData('text/plain', doubt.id);
                           }}
@@ -536,7 +541,7 @@ export const FacultyHome: React.FC = () => {
                                   e.stopPropagation();
                                   handleOneClickConvertFaq(doubt);
                                 }}
-                                className="min-h-[36px] w-full"
+                                className="min-h-[44px] w-full sm:min-h-[36px]"
                               >
                                 Convert to FAQ
                               </Button>
@@ -554,7 +559,7 @@ export const FacultyHome: React.FC = () => {
                                     `Invited by ${activeFaculty.name} to Cabin ${activeFaculty.cabinNumber}.`
                                   );
                                 }}
-                                className="min-h-[36px]"
+                                className="min-h-[44px] sm:min-h-[36px]"
                               >
                                 Invite
                               </Button>
@@ -566,7 +571,7 @@ export const FacultyHome: React.FC = () => {
                                   e.stopPropagation();
                                   handleOpenAnswerDrawer(doubt);
                                 }}
-                                className="min-h-[36px]"
+                                className="min-h-[44px] sm:min-h-[36px]"
                               >
                                 Reply
                               </Button>

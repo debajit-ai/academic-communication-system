@@ -102,7 +102,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
       {/* Greeting + Single Primary CTA */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ws-text)]">
+          <h1 className="acs-heading-fluid font-semibold text-[var(--ws-text)]">
             Good afternoon, {state.studentName.split(' ')[0]}
           </h1>
         </div>
@@ -187,8 +187,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenAskDoubt }) => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-400">
                 <Send className="h-2.5 w-2.5" />
                 Sent

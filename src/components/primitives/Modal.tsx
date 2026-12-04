@@ -43,7 +43,7 @@ export const Modal: React.FC<ModalProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
         >
           <motion.div
             initial={{ opacity: 0 }}
@@ -55,15 +55,19 @@ export const Modal: React.FC<ModalProps> = ({
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.96, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            exit={{ opacity: 0, scale: 0.97, y: 12 }}
             transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
-            style={{ borderRadius: tokens.radii.lg }}
-            className={`relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden border border-[var(--ws-border-strong,rgba(255,255,255,0.1))] bg-[var(--ws-elevated,rgba(18,18,22,0.94))] text-[var(--ws-text,#ffffff)] shadow-2xl shadow-black/40 backdrop-blur-xl ${SIZE_CLASSES[size]}`}
+            className={`relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-[20px] rounded-b-none border border-[var(--ws-border-strong,rgba(255,255,255,0.1))] bg-[var(--ws-elevated,rgba(18,18,22,0.94))] pb-[env(safe-area-inset-bottom)] text-[var(--ws-text,#ffffff)] shadow-2xl shadow-black/40 backdrop-blur-xl sm:rounded-[16px] sm:pb-0 ${SIZE_CLASSES[size]}`}
           >
+            {/* Mobile bottom-sheet grab handle */}
+            <div className="flex justify-center pt-2.5 sm:hidden">
+              <span className="h-1 w-10 rounded-full bg-[var(--ws-border-strong,rgba(255,255,255,0.2))]" />
+            </div>
+
             {(title || description) && (
-              <div className="flex items-start justify-between gap-4 border-b border-[var(--ws-border,rgba(255,255,255,0.08))] px-6 py-4">
+              <div className="flex items-start justify-between gap-4 border-b border-[var(--ws-border,rgba(255,255,255,0.08))] px-5 py-3.5 sm:px-6 sm:py-4">
                 <div>
                   {title && (
                     <h2 className="font-display text-base font-semibold text-[var(--ws-text,#ffffff)]">
@@ -81,17 +85,17 @@ export const Modal: React.FC<ModalProps> = ({
                   onClick={onClose}
                   aria-label="Close modal"
                   style={{ borderRadius: tokens.radii.sm }}
-                  className="acs-focus-ring p-1.5 text-[var(--ws-text-muted,#71717a)] transition hover:bg-[var(--ws-hover,rgba(255,255,255,0.06))] hover:text-[var(--ws-text,#ffffff)]"
+                  className="acs-focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-1.5 text-[var(--ws-text-muted,#71717a)] transition hover:bg-[var(--ws-hover,rgba(255,255,255,0.06))] hover:text-[var(--ws-text,#ffffff)] sm:min-h-0 sm:min-w-0"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-6">{children}</div>
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
 
             {footer && (
-              <div className="flex items-center justify-end gap-2 border-t border-[var(--ws-border,rgba(255,255,255,0.08))] px-6 py-4">
+              <div className="flex items-center justify-end gap-2 border-t border-[var(--ws-border,rgba(255,255,255,0.08))] px-5 py-3.5 sm:px-6 sm:py-4">
                 {footer}
               </div>
             )}

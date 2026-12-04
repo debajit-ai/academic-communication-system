@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { tokens } from '../../design-system/tokens';
+import { useHoverCapable } from '../../hooks/useHoverCapable';
 
 interface PillarCard3DProps {
   icon: React.ReactNode;
@@ -15,10 +16,12 @@ export const PillarCard3D: React.FC<PillarCard3DProps> = ({
   subtitle,
   reducedMotion = false,
 }) => {
+  const hoverCapable = useHoverCapable();
   const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0 });
+  const interactiveTilt = !reducedMotion && hoverCapable;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (reducedMotion) return;
+    if (!interactiveTilt) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width - 0.5;
     const py = (e.clientY - rect.top) / rect.height - 0.5;
@@ -38,14 +41,14 @@ export const PillarCard3D: React.FC<PillarCard3DProps> = ({
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         animate={
-          reducedMotion
+          !interactiveTilt
             ? undefined
             : {
                 rotateX: tilt.rotateX,
                 rotateY: tilt.rotateY,
               }
         }
-        whileHover={reducedMotion ? undefined : { y: -4 }}
+        whileHover={!interactiveTilt ? undefined : { y: -4 }}
         transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
         style={{
           borderRadius: tokens.radii.lg,

@@ -49,13 +49,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0.8 }}
             transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
-            style={{
-              borderTopLeftRadius: tokens.radii.lg,
-              borderTopRightRadius: tokens.radii.lg,
-              borderBottomLeftRadius: tokens.radii.lg,
-              borderBottomRightRadius: tokens.radii.lg,
-            }}
-            className="relative z-10 w-full max-w-lg overflow-hidden border border-[var(--ws-border-strong,rgba(255,255,255,0.12))] bg-[var(--ws-elevated,rgba(18,18,22,0.96))] text-[var(--ws-text,#ffffff)] shadow-2xl shadow-black/50 backdrop-blur-xl"
+            className="relative z-10 w-full max-w-lg overflow-hidden rounded-t-[20px] rounded-b-none border border-[var(--ws-border-strong,rgba(255,255,255,0.12))] bg-[var(--ws-elevated,rgba(18,18,22,0.96))] text-[var(--ws-text,#ffffff)] shadow-2xl shadow-black/50 backdrop-blur-xl sm:rounded-[16px]"
           >
             {/* Drag Handle Indicator */}
             <div className="flex justify-center pt-3">
@@ -63,7 +57,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             </div>
 
             {(title || description) && (
-              <div className="flex items-start justify-between gap-4 border-b border-[var(--ws-border,rgba(255,255,255,0.08))] px-6 py-4">
+              <div className="flex items-start justify-between gap-4 border-b border-[var(--ws-border,rgba(255,255,255,0.08))] px-5 py-3.5 sm:px-6 sm:py-4">
                 <div>
                   {title && (
                     <h2 className="font-display text-base font-semibold text-[var(--ws-text,#ffffff)]">
@@ -80,14 +74,16 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close sheet"
-                  className="acs-focus-ring rounded-xl p-1.5 text-[var(--ws-text-muted,#71717a)] transition hover:bg-[var(--ws-hover)] hover:text-[var(--ws-text)]"
+                  className="acs-focus-ring inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl p-1.5 text-[var(--ws-text-muted,#71717a)] transition hover:bg-[var(--ws-hover)] hover:text-[var(--ws-text)] sm:min-h-0 sm:min-w-0"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             )}
 
-            <div className="max-h-[75vh] overflow-y-auto p-6">{children}</div>
+            <div className="max-h-[82dvh] overflow-y-auto p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-6">
+              {children}
+            </div>
           </motion.div>
         </div>
       )}

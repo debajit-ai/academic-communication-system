@@ -39,7 +39,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenShortcuts }) =
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ws-text)]">
+        <h1 className="acs-heading-fluid font-semibold text-[var(--ws-text)]">
           Settings
         </h1>
         <p className="mt-1 text-sm text-[var(--ws-text-secondary)]">
@@ -96,7 +96,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenShortcuts }) =
               value={state.activeFacultyId}
               onChange={(e) => setActiveFacultyId(e.target.value)}
               style={{ borderRadius: tokens.radii.sm }}
-              className="acs-focus-ring h-9 border border-[var(--ws-border)] bg-[var(--ws-subtle)] px-3 text-xs text-[var(--ws-text)]"
+              className="acs-focus-ring h-11 min-h-[44px] border border-[var(--ws-border)] bg-[var(--ws-subtle)] px-3 text-base text-[var(--ws-text)] sm:h-9 sm:min-h-0 sm:text-xs"
             >
               {state.faculty.map((f) => (
                 <option key={f.id} value={f.id}>

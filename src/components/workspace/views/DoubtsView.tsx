@@ -176,12 +176,12 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
             layoutId="doubts-view-tabs"
           />
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setCourseFilter('all')}
               style={{ borderRadius: tokens.radii.pill }}
-              className={`px-3 py-1 text-xs font-medium transition ${
+              className={`min-h-[44px] px-3 py-1 text-xs font-medium transition sm:min-h-0 ${
                 courseFilter === 'all'
                   ? 'bg-[var(--ws-hover)] text-[var(--ws-text)]'
                   : 'text-[var(--ws-text-muted)] hover:text-[var(--ws-text)]'
@@ -195,7 +195,7 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
                 type="button"
                 onClick={() => setCourseFilter(c.id)}
                 style={{ borderRadius: tokens.radii.pill }}
-                className={`px-3 py-1 font-mono text-xs transition ${
+                className={`min-h-[44px] px-3 py-1 font-mono text-xs transition sm:min-h-0 ${
                   courseFilter === c.id
                     ? 'bg-[#8B5CF6]/15 text-[#C4B5FD]'
                     : 'text-[var(--ws-text-muted)] hover:text-[var(--ws-text)]'
@@ -216,7 +216,7 @@ export const DoubtsView: React.FC<DoubtsViewProps> = ({ onOpenAskDoubt }) => {
             placeholder="Search doubts..."
             aria-label="Search doubts"
             style={{ borderRadius: tokens.radii.sm }}
-            className="acs-focus-ring h-9 w-full border border-[var(--ws-border)] bg-[var(--ws-surface)] pl-9 pr-3 text-xs text-[var(--ws-text)] placeholder:text-[var(--ws-text-muted)] focus:border-[#8B5CF6]"
+            className="acs-focus-ring h-11 w-full border border-[var(--ws-border)] bg-[var(--ws-surface)] pl-9 pr-3 text-base text-[var(--ws-text)] placeholder:text-[var(--ws-text-muted)] focus:border-[#8B5CF6] sm:h-9 sm:text-xs"
           />
         </div>
       </div>

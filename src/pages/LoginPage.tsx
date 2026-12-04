@@ -198,7 +198,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <PageTransition className="relative flex min-h-screen flex-col bg-[#050508] text-white lg:flex-row">
+    <PageTransition className="relative flex min-h-[100dvh] flex-col bg-[#050508] text-white lg:flex-row">
       {/* Left 60% (Desktop) / Compact Top Banner (<1024px): Ordered Thread Scene + Left Editorial Content */}
       <motion.section
         aria-label="ACS Overview"
@@ -206,7 +206,7 @@ export const LoginPage: React.FC = () => {
         animate={{ opacity: 1, scale: 1 }}
         exit={reducedMotion ? undefined : { opacity: 0, scale: 0.99 }}
         transition={{ duration: tokens.motion.page.duration, ease: tokens.motion.page.ease }}
-        className="relative flex min-h-[210px] w-full flex-col justify-between overflow-hidden px-6 py-6 sm:min-h-[248px] sm:px-10 sm:py-8 lg:min-h-screen lg:w-[60%] lg:p-12 xl:p-14"
+        className="relative flex min-h-[200px] w-full flex-col justify-between overflow-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:min-h-[248px] sm:px-10 sm:py-8 lg:min-h-[100dvh] lg:w-[60%] lg:p-12 xl:p-14"
       >
         {/* Faint Blue-Violet Radial Backdrop */}
         <div
@@ -324,7 +324,7 @@ export const LoginPage: React.FC = () => {
       </motion.section>
 
       {/* Right 40% (Desktop) / Centered Below Banner (<1024px): Frosted Glass Sign-In Card */}
-      <main className="relative z-10 flex flex-1 items-center justify-center px-5 pb-10 pt-2 sm:px-8 lg:min-h-screen lg:w-[40%] lg:px-10 lg:py-12">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-8 lg:min-h-[100dvh] lg:w-[40%] lg:px-10 lg:py-12">
         <motion.div
           initial={reducedMotion ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}

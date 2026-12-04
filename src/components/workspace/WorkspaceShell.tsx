@@ -18,7 +18,7 @@ import { DemoTourOverlay } from './DemoTourOverlay';
 import { GoldNotificationToast } from './GoldNotificationToast';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ShortcutsModal } from './ShortcutsModal';
-import { Sidebar } from './Sidebar';
+import { MobileNavDrawer, Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { BookView } from './views/BookView';
 import { CalendarView } from './views/CalendarView';
@@ -57,6 +57,7 @@ export const WorkspaceShell: React.FC = () => {
   useTabNotificationBadge(unreadNotificationCount, state.role === 'faculty');
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [demoModeOpen, setDemoModeOpen] = useState(false);
@@ -201,7 +202,7 @@ export const WorkspaceShell: React.FC = () => {
     >
       <div
         data-acs-theme={theme}
-        className="relative flex min-h-screen bg-[var(--ws-bg)] text-[var(--ws-text)] transition-colors duration-200"
+        className="relative flex min-h-[100dvh] bg-[var(--ws-bg)] text-[var(--ws-text)] transition-colors duration-200"
       >
         {webglAvailable && config.fx.workspaceAmbient3D && !reducedMotion && (
           <Suspense fallback={null}>
@@ -228,9 +229,10 @@ export const WorkspaceShell: React.FC = () => {
               setPaletteOpen(true);
               emitOnboardingAction('student_try_cmdk');
             }}
+            onOpenMobileMenu={() => setMobileDrawerOpen(true)}
           />
 
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-24 sm:px-8 sm:py-10 md:pb-10">
+          <main className="mx-auto w-full max-w-5xl flex-1 px-3.5 pt-5 pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:px-8 sm:py-10 md:pb-10 xl:max-w-6xl 2xl:max-w-[1360px]">
             <AnimatePresence mode="wait">
               <motion.div
                 key={section}
@@ -257,6 +259,12 @@ export const WorkspaceShell: React.FC = () => {
         </div>
 
         <MobileBottomNav />
+
+        <MobileNavDrawer
+          isOpen={mobileDrawerOpen}
+          onClose={() => setMobileDrawerOpen(false)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+        />
 
         <CommandPalette
           isOpen={paletteOpen}

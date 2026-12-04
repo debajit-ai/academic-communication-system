@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { config } from '../../config/acsConfig';
+import { useHoverCapable } from '../../hooks/useHoverCapable';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
 export interface TiltCard3DProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -13,7 +14,7 @@ export interface TiltCard3DProps extends React.HTMLAttributes<HTMLDivElement> {
 /**
  * Lightweight GPU-accelerated 3D tilt & specular sheen wrapper.
  * Updates DOM transform directly via ref to avoid React re-renders on mouse move,
- * and never intercepts pointer clicks, inputs, or drag-and-drop.
+ * disables on touch/non-hover devices, and never intercepts clicks or drag-and-drop.
  */
 export const TiltCard3D: React.FC<TiltCard3DProps> = ({
   maxTiltDeg = 3.5,
@@ -29,16 +30,11 @@ export const TiltCard3D: React.FC<TiltCard3DProps> = ({
   ...rest
 }) => {
   const reducedMotion = usePrefersReducedMotion();
+  const hoverCapable = useHoverCapable();
   const localRef = useRef<HTMLDivElement | null>(null);
   const sheenRef = useRef<HTMLDivElement | null>(null);
-  const [coarsePointer, setCoarsePointer] = useState(false);
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    setCoarsePointer(window.matchMedia('(pointer: coarse)').matches);
-  }, []);
-
-  const enabled = config.fx.cardTilt3D && !reducedMotion && !disabled && !coarsePointer;
+  const enabled = config.fx.cardTilt3D && !reducedMotion && !disabled && hoverCapable;
 
   const setRefs = useCallback(
     (node: HTMLDivElement | null) => {

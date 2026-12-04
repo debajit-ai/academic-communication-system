@@ -102,7 +102,7 @@ export function Tabs<T extends string>({
       aria-label={ariaLabel}
       style={{ borderRadius: tokens.radii.md }}
       className={`${
-        fullWidth ? 'grid w-full' : 'inline-flex'
+        fullWidth ? 'grid w-full' : 'inline-flex flex-wrap max-w-full'
       } items-center gap-1 border border-white/[0.08] bg-[rgba(12,12,15,0.85)] p-1 backdrop-blur-md ${className}`}
       {...(fullWidth ? { style: { borderRadius: tokens.radii.md, gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } } : {})}
     >
@@ -124,7 +124,7 @@ export function Tabs<T extends string>({
               borderRadius: tokens.radii.sm,
               transition: `color ${tokens.motion.ui.css}`,
             }}
-            className={`acs-focus-ring relative flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium ${
+            className={`acs-focus-ring relative flex min-h-[44px] items-center justify-center gap-2 px-3 py-2 text-xs font-medium sm:min-h-0 sm:px-3.5 ${
               active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >

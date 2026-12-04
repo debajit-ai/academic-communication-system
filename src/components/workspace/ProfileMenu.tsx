@@ -94,13 +94,13 @@ export const ProfileMenu: React.FC = () => {
         aria-expanded={open}
         aria-label="Profile and role menu"
         style={{ borderRadius: tokens.radii.sm }}
-        className="acs-focus-ring flex items-center gap-2 border border-[var(--ws-border)] bg-[var(--ws-surface)] py-1 pl-1.5 pr-2.5 transition hover:border-[var(--ws-border-strong)]"
+        className="acs-focus-ring flex min-h-[44px] items-center gap-2 border border-[var(--ws-border)] bg-[var(--ws-surface)] py-1 pl-1.5 pr-2 transition hover:border-[var(--ws-border-strong)] sm:min-h-0 sm:pr-2.5"
       >
         <Avatar initials={initials} size="sm" accent />
         <span className="hidden text-xs font-medium text-[var(--ws-text)] sm:inline">
           {displayName.split(' ')[0]}
         </span>
-        <span className="rounded-md bg-[#8B5CF6]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#C4B5FD]">
+        <span className="hidden rounded-md bg-[#8B5CF6]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#C4B5FD] min-[400px]:inline-block">
           {roleLabel}
         </span>
         <ChevronDown className="h-3 w-3 text-[var(--ws-text-muted)]" />
@@ -114,7 +114,7 @@ export const ProfileMenu: React.FC = () => {
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: tokens.motion.ui.duration, ease: tokens.motion.ui.ease }}
             style={{ borderRadius: tokens.radii.md }}
-            className="absolute right-0 mt-2 w-60 overflow-hidden border border-[var(--ws-border-strong)] bg-[var(--ws-elevated)] p-2 shadow-2xl shadow-black/30 backdrop-blur-xl"
+            className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] overflow-hidden border border-[var(--ws-border-strong)] bg-[var(--ws-elevated)] p-2 shadow-2xl shadow-black/30 backdrop-blur-xl"
           >
             <div className="px-2.5 py-2">
               <p className="text-xs font-semibold text-[var(--ws-text)]">{displayName}</p>
